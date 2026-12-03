@@ -4,9 +4,8 @@ import {
   FolderCog, PenSquare, BarChart3, QrCode, Plus, CalendarDays,
   ChevronRight, Scale, Briefcase, Receipt, LayoutDashboard,
   CreditCard, AlertTriangle, UploadCloud, BellRing, Tags, BadgeIndianRupee,
-  Layers, Landmark
+  Layers, Landmark, PanelLeftClose, PanelLeftOpen, Compass, Tv
 } from 'lucide-react'
-import Topbar from '../components/Topbar.jsx'
 import StatCard from '../components/StatCard.jsx'
 import {
   STATS,
@@ -29,6 +28,7 @@ const STAT_LINK = {
 
 export default function Dashboard() {
   const navigate = useNavigate()
+  const [sidebarExpanded, setSidebarExpanded] = useState(true)
   const [overviewStats, setOverviewStats] = useState(() => getPracticeOverviewStats())
 
   // Fetch real-time live database overview on mount and subscribe to updates
@@ -67,59 +67,7 @@ export default function Dashboard() {
   })
 
   return (
-    <div className="app-shell dashboard-page">
-      <Topbar />
-
-      <div className="dash-body-layout">
-        {/* Sleek quick navigation rail (starts below Topbar, without redundant logo) */}
-        <aside className="rail">
-          <div className="rail-top">
-            <nav className="rail-nav">
-              <button className="rail-btn active" onClick={() => navigate('/dashboard')} title="Dashboard">
-                <LayoutDashboard size={17} />
-                <span className="rail-tip">Dashboard</span>
-              </button>
-              <button className="rail-btn" onClick={() => go('/cases')} title="Case Management">
-                <Briefcase size={17} />
-                <span className="rail-tip">Cases</span>
-              </button>
-              <button className="rail-btn" onClick={() => go('/clients')} title="Client Management">
-                <Scale size={17} />
-                <span className="rail-tip">Clients</span>
-              </button>
-              <button className="rail-btn" onClick={() => go('/payments')} title="Payment & Accounts">
-                <CreditCard size={17} />
-                <span className="rail-tip">Payments</span>
-              </button>
-              <button className="rail-btn" onClick={() => go('/due-list')} title="Outstanding Due List">
-                <AlertTriangle size={17} />
-                <span className="rail-tip">Dues</span>
-              </button>
-              <button className="rail-btn" onClick={() => go('/reminders')} title="Hearing Schedule">
-                <BellRing size={17} />
-                <span className="rail-tip">Hearings</span>
-              </button>
-              <button className="rail-btn" onClick={() => go('/case-search')} title="Reports & Query">
-                <BarChart3 size={17} />
-                <span className="rail-tip">Search</span>
-              </button>
-            </nav>
-          </div>
-
-          <div className="rail-bottom">
-            <button
-              className="rail-qr"
-              title="Advocate Chambers Digital Verification QR"
-              onClick={() => alert('Advocate Chambers Digital Verification QR')}
-            >
-              <QrCode size={18} />
-            </button>
-            <span className="rail-brand">Netprogen.</span>
-          </div>
-        </aside>
-
-        <div className="app-main">
-          <main className="dash">
+    <main className="dash">
           {/* Executive Dashboard Header */}
           <div className="dash-head">
             <div className="dash-head-text">
@@ -138,7 +86,7 @@ export default function Dashboard() {
                 <CalendarDays size={14} />
                 <span>Today's Hearings</span>
               </button>
-              <button className="btn-primary" onClick={() => go('/cases')}>
+              <button className="btn-primary" onClick={() => navigate('/cases?action=new')}>
                 <Plus size={15} strokeWidth={2.4} />
                 <span>New Case</span>
               </button>
@@ -250,12 +198,9 @@ export default function Dashboard() {
               <span className="dash-foot-dot">·</span>
               <span>Secure Case Ledger</span>
               <span className="dash-foot-dot">·</span>
-              <span>Powered by <strong>Netprogen.</strong></span>
+              <span>Practice Suite</span>
             </div>
           </footer>
         </main>
-      </div>
-    </div>
-  </div>
-)
+      )
 }
