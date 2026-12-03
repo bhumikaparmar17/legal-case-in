@@ -95,7 +95,7 @@ export const api = {
   deleteExpense: (id) => request(`/expenses/${id}`, { method: 'DELETE' }),
 
   // Waiting List (WaitingList)
-  getWaitingList: () => request('/waiting-list'),
+  getWaitingList: (date) => request(`/waiting-list${date ? `?date=${encodeURIComponent(date)}` : ''}`),
   createWaitingListEntry: (data) => request('/waiting-list', { method: 'POST', body: JSON.stringify(data) }),
   updateWaitingListEntry: (id, data) => request(`/waiting-list/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
   recallWaitingListEntry: (id) => request(`/waiting-list/${id}/recall`, { method: 'POST' }),

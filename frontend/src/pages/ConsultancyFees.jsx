@@ -3,12 +3,12 @@ import { useNavigate } from 'react-router-dom'
 import {
   BadgeIndianRupee, Save, RefreshCw, Printer, XCircle, Search,
   Calendar, Phone, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  IndianRupee, Trash2, ShieldCheck, UserCheck
+  IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import {
   getConsultancyFees, saveConsultancyFee, updateConsultancyFee,
-  deleteConsultancyFee, onStorageUpdate
+  deleteConsultancyFee, getWaitingList, onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -24,6 +24,11 @@ export default function ConsultancyFees() {
   const [itemToDelete, setItemToDelete] = useState(null)
   const [receiptToPrint, setReceiptToPrint] = useState(null)
   const [hoveredBtn, setHoveredBtn] = useState(null)
+  const [activeTab, setActiveTab] = useState('receipts')
+  const [waitingQueue, setWaitingQueue] = useState(() => getWaitingList())
+  const [queueDateFilter, setQueueDateFilter] = useState('')
+  const [queueStatusFilter, setQueueStatusFilter] = useState('All')
+  const [queueSearch, setQueueSearch] = useState('')
 
   // Form State - IMPORTANT: NO CASE ID FIELD
   const getInitialForm = () => ({
@@ -44,8 +49,15 @@ export default function ConsultancyFees() {
       }
     }).catch(() => {})
 
+    api.getWaitingList().then((data) => {
+      if (Array.isArray(data)) {
+        setWaitingQueue(data)
+      }
+    }).catch(() => {})
+
     return onStorageUpdate(() => {
       setRecords(getConsultancyFees())
+      setWaitingQueue(getWaitingList())
     })
   }, [])
 
@@ -149,6 +161,47 @@ export default function ConsultancyFees() {
       setItemToDelete(null)
     }
   }
+
+  const handleUseQueueClient = (item) => {
+    setSelectedId(null)
+    setFormData({
+      clientName: item.clientName || item.name || '',
+      phone: (item.phone || item.phoneNo || item.mobile || '').replace(/\D/g, '').slice(-10),
+      consultationDate: item.date || item.queueDate || new Date().toISOString().split('T')[0],
+      amount: '',
+      paymentMode: 'Cash',
+      remarks: item.address || item.purpose || '',
+    })
+    setErrors({})
+    showToast('info', `Loaded ${item.clientName || item.name} into consultancy form`)
+  }
+
+  const todayStr = new Date().toISOString().split('T')[0]
+  const filteredQueue = waitingQueue
+    .filter((w) => {
+      const itemDate = w.date || w.queueDate || ''
+      if (queueDateFilter && itemDate !== queueDateFilter) return false
+      if (queueStatusFilter !== 'All' && (w.status || 'Waiting') !== queueStatusFilter) return false
+      if (!queueSearch.trim()) return true
+      const q = queueSearch.toLowerCase()
+      return (
+        (w.clientName && w.clientName.toLowerCase().includes(q)) ||
+        (w.name && w.name.toLowerCase().includes(q)) ||
+        (w.phone && w.phone.includes(q)) ||
+        (w.phoneNo && w.phoneNo.includes(q)) ||
+        (w.mobile && w.mobile.includes(q)) ||
+        (w.address && w.address.toLowerCase().includes(q)) ||
+        (w.status && w.status.toLowerCase().includes(q)) ||
+        (w.consultancyType && w.consultancyType.toLowerCase().includes(q)) ||
+        itemDate.includes(q)
+      )
+    })
+    .sort((a, b) => {
+      const da = a.date || a.queueDate || ''
+      const db = b.date || b.queueDate || ''
+      if (da !== db) return db.localeCompare(da)
+      return Number(b.id) - Number(a.id)
+    })
 
   const filteredRecords = records.filter((r) => {
     const q = search.toLowerCase()
@@ -445,87 +498,326 @@ export default function ConsultancyFees() {
 
             {/* Table */}
             <div className="mgmt-table-panel">
-              <div className="panel-card-head">
-                <div className="pch-title">
-                  <span className="pch-dot" style={{ background: '#0d9488' }} />
-                  <h3>Consultation Register</h3>
+              <div className="panel-card-head" style={{ flexWrap: 'wrap', gap: '8px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('receipts')}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '6px',
+                      padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', fontSize: '12.5px', fontWeight: '700',
+                      background: activeTab === 'receipts' ? '#0d9488' : '#f1f5f9',
+                      color: activeTab === 'receipts' ? '#ffffff' : '#475569',
+                      border: activeTab === 'receipts' ? '1px solid #0f766e' : '1px solid #cbd5e1',
+                    }}
+                  >
+                    <BadgeIndianRupee size={14} />
+                    <span>Consultation Register ({filteredRecords.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('queue')
+                      api.getWaitingList(queueDateFilter || undefined).then((data) => {
+                        if (Array.isArray(data)) setWaitingQueue(data)
+                      }).catch(() => {})
+                    }}
+                    style={{
+                      display: 'inline-flex', alignItems: 'center', gap: '6px',
+                      padding: '6px 12px', borderRadius: '8px', cursor: 'pointer', fontSize: '12.5px', fontWeight: '700',
+                      background: activeTab === 'queue' ? '#0f172a' : '#f1f5f9',
+                      color: activeTab === 'queue' ? '#ffffff' : '#475569',
+                      border: activeTab === 'queue' ? '1px solid #0f172a' : '1px solid #cbd5e1',
+                    }}
+                  >
+                    <Users size={14} />
+                    <span>Chamber Queue Date-Wise ({filteredQueue.length})</span>
+                  </button>
                 </div>
-                <span className="panel-count">Total: ₹{Number(totalConsultancyAmt).toLocaleString('en-IN')}</span>
+                <span className="panel-count">
+                  {activeTab === 'receipts'
+                    ? `Total: ₹${Number(totalConsultancyAmt).toLocaleString('en-IN')}`
+                    : `${filteredQueue.length} Queue Entries`}
+                </span>
               </div>
 
-              <div className="table-search-bar">
-                <Search size={14} className="search-ic" />
-                <input
-                  type="text"
-                  placeholder="Search by client name, mobile, date, or advice topic..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  className="table-search-input"
-                />
-                {search && <button className="clear-search-btn" onClick={() => setSearch('')}>×</button>}
-              </div>
+              {activeTab === 'receipts' ? (
+                <>
+                  <div className="table-search-bar">
+                    <Search size={14} className="search-ic" />
+                    <input
+                      type="text"
+                      placeholder="Search by client name, mobile, date, or advice topic..."
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      className="table-search-input"
+                    />
+                    {search && <button className="clear-search-btn" onClick={() => setSearch('')}>×</button>}
+                  </div>
 
-              <div className="table-scroll-container">
-                <table className="mgmt-table">
-                  <thead>
-                    <tr>
-                      <th style={{ width: '65px', textAlign: 'center' }}>SL NO.</th>
-                      <th>CLIENT NAME</th>
-                      <th style={{ width: '105px' }}>PHONE</th>
-                      <th style={{ width: '90px' }}>DATE</th>
-                      <th>LEGAL ADVICE SUBJECT</th>
-                      <th style={{ width: '90px', textAlign: 'right' }}>FEE (₹)</th>
-                      <th style={{ width: '70px', textAlign: 'center' }}>ACTION</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredRecords.length === 0 ? (
-                      <tr>
-                        <td colSpan={7} className="empty-table-cell">
-                          <AlertCircle size={18} className="empty-ic" />
-                          <span>No consultancy fee records match your search query.</span>
-                        </td>
-                      </tr>
-                    ) : (
-                      filteredRecords.map((rec, idx) => {
-                        const isSelected = rec.id === selectedId
-                        return (
-                          <tr
-                            key={rec.id}
-                            className={`table-row-clickable ${isSelected ? 'row-selected' : ''}`}
-                            onClick={() => handleSelectRecord(rec)}
-                          >
-                            <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{idx + 1}</td>
-                            <td><strong className="primary-text">{rec.clientName}</strong></td>
-                            <td><span className="cell-phone">{rec.phone}</span></td>
-                            <td><span className="cell-date">{rec.consultationDate}</span></td>
-                            <td><span style={{ fontSize: '12px', color: '#475569' }}>{rec.remarks || 'General advice'}</span></td>
-                            <td style={{ textAlign: 'right' }}>
-                              <span style={{ color: '#0d9488', fontWeight: '800', fontSize: '13px' }}>
-                                ₹{Number(rec.amount || 0).toLocaleString('en-IN')}
-                              </span>
-                            </td>
-                            <td style={{ textAlign: 'center' }}>
-                              <button
-                                type="button"
-                                className="btn-icon-subtle"
-                                style={{ padding: '3px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
-                                onClick={(e) => {
-                                  e.stopPropagation()
-                                  handlePrintReceipt(rec)
-                                }}
-                                title="Print Consultation Slip"
-                              >
-                                <Printer size={12} color="#0d9488" />
-                              </button>
+                  <div className="table-scroll-container">
+                    <table className="mgmt-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '65px', textAlign: 'center' }}>SL NO.</th>
+                          <th>CLIENT NAME</th>
+                          <th style={{ width: '105px' }}>PHONE</th>
+                          <th style={{ width: '90px' }}>DATE</th>
+                          <th>LEGAL ADVICE SUBJECT</th>
+                          <th style={{ width: '90px', textAlign: 'right' }}>FEE (₹)</th>
+                          <th style={{ width: '70px', textAlign: 'center' }}>ACTION</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredRecords.length === 0 ? (
+                          <tr>
+                            <td colSpan={7} className="empty-table-cell">
+                              <AlertCircle size={18} className="empty-ic" />
+                              <span>No consultancy fee records match your search query.</span>
                             </td>
                           </tr>
-                        )
-                      })
+                        ) : (
+                          filteredRecords.map((rec, idx) => {
+                            const isSelected = rec.id === selectedId
+                            return (
+                              <tr
+                                key={rec.id}
+                                className={`table-row-clickable ${isSelected ? 'row-selected' : ''}`}
+                                onClick={() => handleSelectRecord(rec)}
+                              >
+                                <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{idx + 1}</td>
+                                <td><strong className="primary-text">{rec.clientName}</strong></td>
+                                <td><span className="cell-phone">{rec.phone}</span></td>
+                                <td><span className="cell-date">{rec.consultationDate}</span></td>
+                                <td><span style={{ fontSize: '12px', color: '#475569' }}>{rec.remarks || 'General advice'}</span></td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <span style={{ color: '#0d9488', fontWeight: '800', fontSize: '13px' }}>
+                                    ₹{Number(rec.amount || 0).toLocaleString('en-IN')}
+                                  </span>
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="btn-icon-subtle"
+                                    style={{ padding: '3px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      handlePrintReceipt(rec)
+                                    }}
+                                    title="Print Consultation Slip"
+                                  >
+                                    <Printer size={12} color="#0d9488" />
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      gap: '8px',
+                      alignItems: 'center',
+                      padding: '10px 16px',
+                      background: '#f8fafc',
+                      borderBottom: '1px solid #e2e8f0',
+                    }}
+                  >
+                    <div className="input-with-icon" style={{ flex: '1 1 200px', minWidth: '180px' }}>
+                      <Search size={14} className="input-ic" />
+                      <input
+                        type="text"
+                        placeholder="Search client, phone, type, or address..."
+                        value={queueSearch}
+                        onChange={(e) => setQueueSearch(e.target.value)}
+                        className="form-input"
+                        style={{ height: '34px', paddingRight: queueSearch ? '26px' : '10px', fontSize: '12.5px' }}
+                      />
+                      {queueSearch && (
+                        <button
+                          type="button"
+                          className="clear-search-btn"
+                          onClick={() => setQueueSearch('')}
+                          style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)' }}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+
+                    <select
+                      value={queueStatusFilter}
+                      onChange={(e) => setQueueStatusFilter(e.target.value)}
+                      className="form-input form-select"
+                      style={{ height: '34px', width: '142px', padding: '0 26px 0 10px', fontSize: '12.5px', fontWeight: '600', flexShrink: 0 }}
+                      title="Filter by Status"
+                    >
+                      <option value="All">All Status</option>
+                      <option value="Waiting">Waiting</option>
+                      <option value="In Consultation">In Consultation</option>
+                      <option value="Completed">Completed</option>
+                    </select>
+
+                    <input
+                      type="date"
+                      value={queueDateFilter}
+                      onChange={(e) => setQueueDateFilter(e.target.value)}
+                      className="form-input"
+                      style={{ height: '34px', width: '138px', padding: '0 8px', fontSize: '12.5px', flexShrink: 0 }}
+                      title="Filter by Date"
+                    />
+
+                    <div
+                      style={{
+                        display: 'inline-flex',
+                        borderRadius: '7px',
+                        overflow: 'hidden',
+                        border: '1px solid #cbd5e1',
+                        flexShrink: 0,
+                      }}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setQueueDateFilter(todayStr)}
+                        style={{
+                          height: '32px', padding: '0 10px', fontSize: '12px', fontWeight: '600',
+                          cursor: 'pointer', border: 'none', borderRight: '1px solid #cbd5e1',
+                          background: queueDateFilter === todayStr ? '#0d9488' : '#ffffff',
+                          color: queueDateFilter === todayStr ? '#ffffff' : '#334155',
+                        }}
+                      >
+                        Today
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setQueueDateFilter('')}
+                        style={{
+                          height: '32px', padding: '0 10px', fontSize: '12px', fontWeight: '600',
+                          cursor: 'pointer', border: 'none',
+                          background: !queueDateFilter ? '#0f172a' : '#ffffff',
+                          color: !queueDateFilter ? '#ffffff' : '#334155',
+                        }}
+                      >
+                        All Dates
+                      </button>
+                    </div>
+
+                    {(queueDateFilter || queueStatusFilter !== 'All' || queueSearch) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setQueueDateFilter('')
+                          setQueueStatusFilter('All')
+                          setQueueSearch('')
+                        }}
+                        style={{
+                          height: '34px', padding: '0 10px', fontSize: '12px', fontWeight: '600',
+                          borderRadius: '7px', cursor: 'pointer', background: '#fff1f2',
+                          color: '#be123c', border: '1px solid #fecdd3', flexShrink: 0,
+                        }}
+                      >
+                        Reset
+                      </button>
                     )}
-                  </tbody>
-                </table>
-              </div>
+                  </div>
+
+                  <div className="table-scroll-container">
+                    <table className="mgmt-table">
+                      <thead>
+                        <tr>
+                          <th style={{ width: '55px', textAlign: 'center' }}>SL</th>
+                          <th style={{ width: '115px' }}>DATE &amp; SLOT</th>
+                          <th>CLIENT DETAILS</th>
+                          <th style={{ width: '100px' }}>TYPE</th>
+                          <th style={{ width: '118px' }}>STATUS</th>
+                          <th style={{ width: '92px', textAlign: 'center' }}>ACTION</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {filteredQueue.length === 0 ? (
+                          <tr>
+                            <td colSpan={6} className="empty-table-cell">
+                              <AlertCircle size={18} className="empty-ic" />
+                              <span>No chamber waiting list records found for this date/filter.</span>
+                            </td>
+                          </tr>
+                        ) : (
+                          filteredQueue.map((item, idx) => {
+                            const statusColors =
+                              item.status === 'Completed'
+                                ? { bg: '#dcfce7', color: '#166534', border: '#86efac' }
+                                : item.status === 'In Consultation'
+                                  ? { bg: '#dbeafe', color: '#1e40af', border: '#93c5fd' }
+                                  : { bg: '#fef3c7', color: '#92400e', border: '#fcd34d' }
+                            const isEmergency = item.consultancyType === 'Emergency'
+                            const phoneText = item.phone || item.phoneNo || item.mobile || '—'
+                            const addrText = item.address || item.purpose || '—'
+                            return (
+                              <tr key={item.id}>
+                                <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{idx + 1}</td>
+                                <td>
+                                  <div className="cell-date" style={{ fontWeight: '700', color: '#0f172a' }}>
+                                    {item.date || item.queueDate || '—'}
+                                  </div>
+                                  <div style={{ fontSize: '11px', color: '#64748b', display: 'inline-flex', alignItems: 'center', gap: '3px', marginTop: '2px' }}>
+                                    <Clock size={10} />
+                                    <span>{item.timeSlot || '—'}</span>
+                                  </div>
+                                </td>
+                                <td>
+                                  <strong className="primary-text" style={{ display: 'block' }}>{item.clientName || item.name}</strong>
+                                  <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
+                                    📞 {phoneText} · {addrText}
+                                  </div>
+                                </td>
+                                <td>
+                                  <span style={{
+                                    display: 'inline-block', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '700',
+                                    background: isEmergency ? '#fee2e2' : '#f1f5f9',
+                                    color: isEmergency ? '#b91c1c' : '#334155',
+                                    border: `1px solid ${isEmergency ? '#fecaca' : '#cbd5e1'}`,
+                                  }}>
+                                    {item.consultancyType || 'Conference'}
+                                  </span>
+                                </td>
+                                <td>
+                                  <span style={{
+                                    display: 'inline-block', padding: '3px 9px', borderRadius: '999px', fontSize: '11px', fontWeight: '700',
+                                    background: statusColors.bg, color: statusColors.color, border: `1px solid ${statusColors.border}`,
+                                  }}>
+                                    {item.status || 'Waiting'}
+                                  </span>
+                                </td>
+                                <td style={{ textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    className="btn-icon-subtle"
+                                    style={{
+                                      padding: '4px 8px', border: '1px solid #0d9488', background: '#f0fdfa',
+                                      color: '#0f766e', fontSize: '11px', fontWeight: '700', cursor: 'pointer', borderRadius: '6px',
+                                    }}
+                                    onClick={() => handleUseQueueClient(item)}
+                                    title="Load client details into Consultancy Form"
+                                  >
+                                    Record Fee
+                                  </button>
+                                </td>
+                              </tr>
+                            )
+                          })
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </div>
 

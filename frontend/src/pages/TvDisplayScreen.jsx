@@ -51,6 +51,14 @@ export default function TvDisplayScreen() {
   const lastCallTsRef = useRef(Date.now() - 45000)
   const lastAnnouncedRef = useRef({ id: null, ts: 0 })
   const pendingAnnounceRef = useRef(null)
+  const emergencyListRef = useRef(null)
+  const conferenceListRef = useRef(null)
+  const hoveredListRef = useRef({ emergency: false, conference: false })
+  const isNoticeSpeakingRef = useRef(false)
+  const lastNoticeSpokenRef = useRef({ key: '', ts: 0 })
+  const successfulCasesRef = useRef(0)
+  const idleStepRef = useRef(0)
+  const [overviewTotalCases, setOverviewTotalCases] = useState(0)
 
   useEffect(() => { audioEnabledRef.current = audioEnabled }, [audioEnabled])
   useEffect(() => { selectedLangsRef.current = selectedLangs }, [selectedLangs])
@@ -82,11 +90,10 @@ export default function TvDisplayScreen() {
     const queueList = active.filter((w) =>
       isEmergency ? w.consultancyType === 'Emergency' : w.consultancyType !== 'Emergency'
     )
-    const prefix = isEmergency ? 'E' : 'C'
     const idx = queueList.findIndex((w) => String(w.id) === String(calledItem.id))
     if (idx === -1) return
 
-    const currentToken = `${prefix}${idx + 1}`
+    const currentToken = String(idx + 1)
     const currentClientName = calledItem.clientName || calledItem.name || ''
 
     // Find next eligible Waiting client in the same queue
@@ -98,11 +105,19 @@ export default function TvDisplayScreen() {
 
     lastAnnouncedRef.current = { id: calledItem.id, ts: nowTs }
 
+    // Cancel any active notice voice-over so client consultation call takes immediate priority
+    if (isNoticeSpeakingRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel()
+      } catch {}
+      isNoticeSpeakingRef.current = false
+    }
+
     voiceQueue.enqueueCall({
       clientId: calledItem.id,
       currentToken,
       currentClientName,
-      nextToken: nextItem ? `${prefix}${nextIdx + 1}` : null,
+      nextToken: nextItem ? String(nextIdx + 1) : null,
       nextClientName: nextItem ? (nextItem.clientName || nextItem.name) : null,
       languages: selectedLangsRef.current,
       repetitions: 1,
@@ -219,6 +234,19 @@ export default function TvDisplayScreen() {
     processQueueTransitions(initialList)
     checkRecallTrigger(initialList)
 
+    // Initial live fetch for cases, overview & notices on separate TV devices
+    api.getCases().then((data) => {
+      if (Array.isArray(data)) setCases(data)
+    }).catch(() => {})
+    api.getOverview().then((res) => {
+      if (res?.data?.totalCases !== undefined) {
+        setOverviewTotalCases(Number(res.data.totalCases) || 0)
+      }
+    }).catch(() => {})
+    api.getAnnouncements().then((annData) => {
+      if (Array.isArray(annData)) setAnnouncements(annData)
+    }).catch(() => {})
+
     const unsub = onStorageUpdate(() => {
       setCases(getCases())
       const latest = getWaitingList()
@@ -267,12 +295,13 @@ export default function TvDisplayScreen() {
     }
     window.addEventListener('pointerdown', onFirstClick, { passive: true })
 
-    // Backend polling every 3.5s for cross-device TV display & notices sync
+    // Backend polling every 3.5s for cross-device TV display, notices & overview sync
     const pollTimer = setInterval(() => {
       Promise.all([
         api.getWaitingList().catch(() => null),
         api.getAnnouncements().catch(() => null),
-      ]).then(([wlData, annData]) => {
+        api.getOverview().catch(() => null),
+      ]).then(([wlData, annData, ovData]) => {
         if (Array.isArray(wlData)) {
           setWaitingList(wlData)
           processQueueTransitions(wlData)
@@ -280,6 +309,9 @@ export default function TvDisplayScreen() {
         }
         if (Array.isArray(annData)) {
           setAnnouncements(annData)
+        }
+        if (ovData?.data?.totalCases !== undefined) {
+          setOverviewTotalCases(Number(ovData.data.totalCases) || 0)
         }
       }).catch(() => { })
     }, 3500)
@@ -294,6 +326,48 @@ export default function TvDisplayScreen() {
       voiceQueue.clearAll()
     }
   }, [processQueueTransitions, checkRecallTrigger, announceClientCall])
+
+  // Continuous smooth auto-scroll for Emergency and Conference queue lists
+  useEffect(() => {
+    const state = {
+      emergency: { pos: 0, pauseUntil: 0 },
+      conference: { pos: 0, pauseUntil: 0 },
+    }
+    let lastTs = performance.now()
+    let rafId = 0
+
+    const step = (nowTs) => {
+      const dt = Math.min((nowTs - lastTs) / 1000, 0.1)
+      lastTs = nowTs
+
+      ;[
+        { key: 'emergency', el: emergencyListRef.current },
+        { key: 'conference', el: conferenceListRef.current },
+      ].forEach(({ key, el }) => {
+        if (!el || hoveredListRef.current[key]) return
+        const maxScroll = el.scrollHeight - el.clientHeight
+        if (maxScroll <= 2) {
+          state[key].pos = 0
+          return
+        }
+        if (nowTs < state[key].pauseUntil) return
+
+        state[key].pos += 36 * dt
+        if (state[key].pos >= maxScroll) {
+          el.scrollTop = maxScroll
+          state[key].pos = 0
+          state[key].pauseUntil = nowTs + 1200
+        } else {
+          el.scrollTop = state[key].pos
+        }
+      })
+
+      rafId = requestAnimationFrame(step)
+    }
+
+    rafId = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(rafId)
+  }, [])
 
   // Track Fullscreen state changes (button or Esc key)
   useEffect(() => {
@@ -320,6 +394,10 @@ export default function TvDisplayScreen() {
       try { localStorage.setItem('legalcase_tv_audio_enabled', 'true') } catch { }
     } else {
       voiceQueue.clearAll()
+      if (isNoticeSpeakingRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        try { window.speechSynthesis.cancel() } catch {}
+        isNoticeSpeakingRef.current = false
+      }
       setAudioEnabled(false)
       try { localStorage.setItem('legalcase_tv_audio_enabled', 'false') } catch { }
     }
@@ -358,6 +436,113 @@ export default function TvDisplayScreen() {
   // Urgent announcements get 14,000ms (14s), Normal get 7,500ms (7.5s)
   const currentDuration = currentAnn.priority === 'Urgent' ? 14000 : 7500
 
+  // Alternating Idle Voice-Over loop between consultancy calls:
+  // Step 0: Notice -> (5s gap) -> Step 1: Advocate Profile & Live Successful Cases -> (5s gap) -> Repeat
+  useEffect(() => {
+    let cancelled = false
+    let repeatTimer = null
+    const ADVOCATE_EXPERIENCE_YEARS = 15
+
+    const scheduleNext = (delayMs) => {
+      if (cancelled) return
+      if (repeatTimer) clearTimeout(repeatTimer)
+      repeatTimer = setTimeout(speakIdleStep, delayMs)
+    }
+
+    const speakUtterancesSequentially = (items, onAllDone) => {
+      if (cancelled || items.length === 0) {
+        onAllDone()
+        return
+      }
+      const [first, ...rest] = items
+      try {
+        const utter = new SpeechSynthesisUtterance(first.text)
+        const voices = window.speechSynthesis.getVoices() || []
+        const prefix = first.lang.split('-')[0].toLowerCase()
+        const matched = voices.find((v) => v.lang.toLowerCase() === first.lang.toLowerCase())
+          || voices.find((v) => v.lang.toLowerCase().startsWith(prefix))
+        if (matched) {
+          utter.voice = matched
+          utter.lang = matched.lang
+        } else {
+          utter.lang = first.lang
+        }
+        utter.rate = 0.9
+        utter.pitch = 1.0
+
+        const next = () => {
+          if (cancelled || !isNoticeSpeakingRef.current) return
+          if (rest.length > 0) {
+            speakUtterancesSequentially(rest, onAllDone)
+          } else {
+            onAllDone()
+          }
+        }
+        utter.onend = next
+        utter.onerror = next
+        window.speechSynthesis.speak(utter)
+      } catch {
+        onAllDone()
+      }
+    }
+
+    const speakIdleStep = () => {
+      if (cancelled) return
+      if (!audioEnabledRef.current || (typeof document !== 'undefined' && document.hidden)) {
+        scheduleNext(5000)
+        return
+      }
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
+      if (voiceQueue.isSpeaking || voiceQueue.queue.length > 0 || isNoticeSpeakingRef.current) {
+        scheduleNext(5000)
+        return
+      }
+
+      const step = idleStepRef.current % 2
+      idleStepRef.current = (step + 1) % 2
+
+      const items = []
+      if (step === 0) {
+        const noticeText = `${currentAnn.headline || ''}. ${currentAnn.text || ''}`.trim()
+        if (noticeText && noticeText !== '.') {
+          items.push({ lang: 'en-IN', text: noticeText })
+        }
+      } else {
+        const liveCases = successfulCasesRef.current || 0
+        const activeLangs = selectedLangsRef.current || []
+        if (activeLangs.includes('hi-IN')) {
+          items.push({
+            lang: 'hi-IN',
+            text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
+          })
+        }
+        if (activeLangs.includes('en-IN') || items.length === 0) {
+          items.push({
+            lang: 'en-IN',
+            text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
+          })
+        }
+      }
+
+      if (items.length === 0) {
+        scheduleNext(5000)
+        return
+      }
+
+      isNoticeSpeakingRef.current = true
+      speakUtterancesSequentially(items, () => {
+        isNoticeSpeakingRef.current = false
+        scheduleNext(5000)
+      })
+    }
+
+    scheduleNext(2000)
+    return () => {
+      cancelled = true
+      if (repeatTimer) clearTimeout(repeatTimer)
+    }
+  }, [currentAnn.headline, currentAnn.text])
+
   useEffect(() => {
     if (sortedAnnouncements.length <= 1) return
     const timer = setTimeout(() => {
@@ -380,6 +565,13 @@ export default function TvDisplayScreen() {
 
   const todayStr = new Date().toISOString().split('T')[0]
   const todayCases = cases.filter((c) => c.nextDate === todayStr)
+  const disposedCasesCount = cases.filter((c) =>
+    /disposed|decided|won|closed|success|completed|settled/i.test(
+      `${c.status || ''} ${c.stage || ''} ${c.forPurpose || ''}`
+    )
+  ).length
+  const successfulCasesCount = disposedCasesCount > 0 ? disposedCasesCount : (overviewTotalCases || cases.length)
+  successfulCasesRef.current = successfulCasesCount
 
   return (
     <div className="tv-root">
@@ -455,8 +647,35 @@ export default function TvDisplayScreen() {
           </div>
         </div>
 
-        <h2 className="tv-ann-headline">{currentAnn.headline}</h2>
-        <p className="tv-ann-message">{currentAnn.text}</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
+          <div style={{ flex: 1, minWidth: '260px' }}>
+            <h2 className="tv-ann-headline">{currentAnn.headline}</h2>
+            <p className="tv-ann-message">{currentAnn.text}</p>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '12px',
+              padding: '10px 18px',
+              borderRadius: '12px',
+              background: 'rgba(16, 185, 129, 0.12)',
+              border: '1px solid rgba(52, 211, 153, 0.35)',
+              flexShrink: 0,
+            }}
+          >
+            <CheckCircle2 size={22} color="#34d399" />
+            <div>
+              <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '0.6px', textTransform: 'uppercase', color: '#a7f3d0' }}>
+                Office Successful Cases
+              </div>
+              <div style={{ fontSize: '22px', fontWeight: '900', color: '#ffffff', lineHeight: 1.1 }}>
+                {successfulCasesCount.toLocaleString('en-IN')}
+              </div>
+            </div>
+          </div>
+        </div>
 
         {/* Dynamic Rotation Progress Bar */}
         <div className="tv-progress-track">
@@ -490,11 +709,16 @@ export default function TvDisplayScreen() {
               </span>
             </div>
 
-            <div className="tv-items-list">
+            <div
+              className="tv-items-list"
+              ref={emergencyListRef}
+              onMouseEnter={() => { hoveredListRef.current.emergency = true }}
+              onMouseLeave={() => { hoveredListRef.current.emergency = false }}
+            >
               {emergencyList.map((item, idx) => (
                 <div key={item.id} className="tv-item-row">
                   <div className="tv-item-token-name">
-                    <div className="tv-token-pill">E{idx + 1}</div>
+                    <div className="tv-token-pill">{idx + 1}</div>
                     <div>
                       <div className="tv-client-title">{item.clientName}</div>
                       <div className="tv-client-purpose">{item.purpose || item.address || 'Emergency Legal Matter'}</div>
@@ -530,11 +754,16 @@ export default function TvDisplayScreen() {
               </span>
             </div>
 
-            <div className="tv-items-list">
+            <div
+              className="tv-items-list"
+              ref={conferenceListRef}
+              onMouseEnter={() => { hoveredListRef.current.conference = true }}
+              onMouseLeave={() => { hoveredListRef.current.conference = false }}
+            >
               {conferenceList.map((item, idx) => (
                 <div key={item.id} className="tv-item-row">
                   <div className="tv-item-token-name">
-                    <div className="tv-token-pill">C{idx + 1}</div>
+                    <div className="tv-token-pill">{idx + 1}</div>
                     <div>
                       <div className="tv-client-title">{item.clientName}</div>
                       <div className="tv-client-purpose">{item.purpose || item.address || 'Chamber Legal Consultation'}</div>

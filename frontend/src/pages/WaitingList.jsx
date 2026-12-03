@@ -199,7 +199,14 @@ export default function WaitingList() {
     showToast('success', `Status updated to ${newStatus}`)
   }
 
+  const todayStr = new Date().toISOString().split('T')[0]
+
   const filteredList = list.filter((w) => {
+    const itemDate = w.date || w.queueDate || ''
+    // Per-day Waiting List: hide previous days' Completed consultations (they stay in Chamber Queue Date-Wise)
+    if (w.status === 'Completed' && itemDate && itemDate !== todayStr) {
+      return false
+    }
     const q = search.toLowerCase()
     return (
       (w.clientName && w.clientName.toLowerCase().includes(q)) ||

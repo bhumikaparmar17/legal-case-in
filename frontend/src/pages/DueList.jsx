@@ -8,7 +8,7 @@ import {
 import Pagination from '../components/Pagination.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
-  getDueList, getPaymentsByCaseId, savePayment, clearCaseDue, onStorageUpdate
+  getDueList, refreshDueSources, getPaymentsByCaseId, savePayment, clearCaseDue, updateBill, onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -28,8 +28,8 @@ export default function DueList() {
   const [toast, setToast] = useState(null)
 
   useEffect(() => {
-    Promise.all([api.getCases(), api.getPayments()]).then(() => {
-      setDueCases(getDueList())
+    refreshDueSources().then((fresh) => {
+      setDueCases(fresh)
     }).catch(() => {})
 
     return onStorageUpdate(() => {
@@ -90,7 +90,8 @@ export default function DueList() {
     try {
       const remaining = Math.max(0, Number(payModalCase.dueAmount || 0) - Number(payAmount))
       savePayment({
-        caseId: payModalCase.id,
+        caseId: payModalCase.sourceType === 'case' || payModalCase.caseNumber ? payModalCase.id : '',
+        billId: payModalCase.billId || '',
         clientId: payModalCase.clientId,
         clientName: payModalCase.clientName,
         tcc: payModalCase.tcc || '',
@@ -111,7 +112,12 @@ export default function DueList() {
   const handleDeleteDue = (cs) => {
     if (window.confirm(`Are you sure you want to remove the outstanding due of ₹${Number(cs.dueAmount || 0).toLocaleString('en-IN')} for Case "${cs.caseNumber}" (${cs.clientName}) from the due list? This will settle the pending balance without deleting the case docket.`)) {
       try {
-        clearCaseDue(cs.id)
+        if (cs.billId) {
+          updateBill(cs.billId, { paidAmount: Number(cs.totalFees || 0), dueAmount: 0, status: 'Paid' })
+        }
+        if (cs.sourceType !== 'bill') {
+          clearCaseDue(cs.id)
+        }
         showToast('success', `Outstanding due removed for Case ${cs.caseNumber}.`)
         setDueCases(getDueList())
       } catch (err) {

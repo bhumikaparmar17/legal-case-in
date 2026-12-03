@@ -62,7 +62,7 @@
 
 .tv-chambers-name {
   margin: 0;
-  font-size: clamp(20px, 1.8vw, 30px);
+  font-size: clamp(24px, 2.3vw, 38px);
   font-weight: 900;
   letter-spacing: 0.8px;
   color: #ffffff;
@@ -429,7 +429,6 @@
   overflow-y: auto;
   overflow-x: hidden;
   padding-right: 6px;
-  scroll-behavior: smooth;
   scrollbar-width: thin;
   scrollbar-color: rgba(255, 255, 255, 0.28) rgba(255, 255, 255, 0.04);
 }

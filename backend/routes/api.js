@@ -952,23 +952,35 @@ const recallTimestamps = new Map()
 
 router.get('/waiting-list', async (req, res) => {
   try {
-    const rows = await query('SELECT * FROM waitinglist ORDER BY ID ASC')
-    const list = rows.map((r) => ({
-      id: String(r.ID),
-      name: r.Name || '',
-      clientName: r.Name || '',
-      status: r.Status === 1 ? 'In Consultation' : r.Status === 2 ? 'Completed' : 'Waiting',
-      statusCode: r.Status,
-      address: r.Address || '',
-      phoneNo: r.PhoneNo || '',
-      mobile: r.PhoneNo || '',
-      timeSlot: r.TimeSlot || '',
-      consultancyType: r.ConsultancyType || 'Conference',
-      date: r.QueueDate || '',
-      queueDate: r.QueueDate || '',
-      recalledAt: recallTimestamps.get(String(r.ID)) || null,
-      createdAt: r.created_at,
-    }))
+    const { date } = req.query
+    let rows
+    if (date && /^\d{4}-\d{2}-\d{2}$/.test(String(date).trim())) {
+      rows = await query('SELECT * FROM waitinglist WHERE QueueDate = ? ORDER BY ID ASC', [String(date).trim()])
+    } else {
+      rows = await query('SELECT * FROM waitinglist ORDER BY ID ASC')
+    }
+    const list = rows.map((r) => {
+      const fallbackDate = r.created_at ? String(r.created_at).split(' ')[0].split('T')[0] : ''
+      const dateVal = r.QueueDate || fallbackDate
+      return {
+        id: String(r.ID),
+        name: r.Name || '',
+        clientName: r.Name || '',
+        status: r.Status === 1 ? 'In Consultation' : r.Status === 2 ? 'Completed' : 'Waiting',
+        statusCode: r.Status,
+        address: r.Address || '',
+        purpose: r.Address || '',
+        phone: r.PhoneNo || '',
+        phoneNo: r.PhoneNo || '',
+        mobile: r.PhoneNo || '',
+        timeSlot: r.TimeSlot || '',
+        consultancyType: r.ConsultancyType || 'Conference',
+        date: dateVal,
+        queueDate: dateVal,
+        recalledAt: recallTimestamps.get(String(r.ID)) || null,
+        createdAt: r.created_at,
+      }
+    })
     res.json(list)
   } catch (err) {
     console.error('Error fetching waiting list:', err)

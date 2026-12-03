@@ -842,9 +842,117 @@ export function getAppearancesByDateRange(fromDate, toDate) {
 // -------------------------------------------------------------
 export function getDueList() {
   const cases = getCases()
-  return cases
-    .filter((cs) => Number(cs.dueAmount || 0) > 0)
-    .sort((a, b) => Number(b.dueAmount || 0) - Number(a.dueAmount || 0))
+  const bills = getBills()
+  const payments = getPayments()
+  const clients = getClients()
+
+  const clientMetaMap = new Map()
+  clients.forEach((cl) => {
+    if (cl.id) clientMetaMap.set(String(cl.id).trim(), cl)
+  })
+
+  const caseByClientMap = new Map()
+  cases.forEach((c) => {
+    const cid = String(c.clientId || '').trim()
+    if (cid && !caseByClientMap.has(cid)) {
+      caseByClientMap.set(cid, c)
+    }
+  })
+
+  // Sum all actual payments received per clientId
+  const paidByClient = new Map()
+  payments.forEach((p) => {
+    const cid = String(p.clientId || '').trim()
+    if (!cid) return
+    paidByClient.set(cid, (paidByClient.get(cid) || 0) + Number(p.amount || p.paidAmount || 0))
+  })
+
+  // Sum all billed amounts per clientId and verify against payments
+  const billedByClient = new Map()
+  bills.forEach((b) => {
+    const cid = String(b.clientId || '').trim()
+    if (!cid) return
+    const amt = Number(b.totalBillAmount ?? b.totalAmount ?? b.contractAmount ?? b.amount ?? 0)
+    const prev = billedByClient.get(cid)
+    if (!prev) {
+      billedByClient.set(cid, { total: amt, latestBill: b, billCount: 1 })
+    } else {
+      prev.total += amt
+      prev.billCount += 1
+      if (String(b.billDate || b.date || '') > String(prev.latestBill.billDate || prev.latestBill.date || '')) {
+        prev.latestBill = b
+      }
+    }
+  })
+
+  const dueEntries = []
+  const handledClients = new Set()
+
+  // 1. Client-wise verified net due from Billing minus Payments
+  billedByClient.forEach(({ total, latestBill, billCount }, cid) => {
+    const paid = paidByClient.get(cid) || 0
+    const due = Math.max(0, total - paid)
+    if (due <= 0) return
+
+    handledClients.add(cid)
+    const cl = clientMetaMap.get(cid)
+    const cs = caseByClientMap.get(cid)
+    dueEntries.push({
+      id: cs?.id || latestBill.caseId || `CL-${cid}`,
+      billId: latestBill.id,
+      billNumber: latestBill.billNumber || latestBill.id,
+      clientId: cid,
+      clientName: cl?.name || latestBill.clientName || cs?.clientName || `Client #${cid}`,
+      phone: cl?.phone || cs?.phone || latestBill.phone || '',
+      caseNumber: cs?.caseNumber || latestBill.caseNumber || `${billCount} Bill${billCount > 1 ? 's' : ''}`,
+      courtName: cs?.courtName || 'Chamber Billing',
+      idNumber: cs?.idNumber || latestBill.idNumber || '',
+      tcc: cs?.tcc || '',
+      totalFees: total,
+      paidAmount: paid,
+      dueAmount: due,
+      nextDate: cs?.nextDate || latestBill.billDate || latestBill.date || '',
+      status: paid > 0 ? 'Partial' : 'Unpaid',
+      sourceType: 'bill',
+    })
+  })
+
+  // 2. Include any Case Master entries with explicit dueAmount > 0 not already covered by billing
+  cases.forEach((cs) => {
+    const cid = String(cs.clientId || '').trim()
+    if (cid && handledClients.has(cid)) return
+    const due = Number(cs.dueAmount || 0)
+    if (due <= 0) return
+    const paid = Number(cs.paidAmount || 0)
+    dueEntries.push({
+      ...cs,
+      totalFees: Number(cs.totalFees || 0),
+      paidAmount: paid,
+      dueAmount: due,
+      status: paid > 0 ? 'Partial' : 'Unpaid',
+      sourceType: 'case',
+    })
+  })
+
+  return dueEntries.sort((a, b) => Number(b.dueAmount || 0) - Number(a.dueAmount || 0))
+}
+
+export async function refreshDueSources() {
+  try {
+    const [casesData, billsData, paymentsData, clientsData] = await Promise.all([
+      api.getCases().catch(() => null),
+      api.getBills().catch(() => null),
+      api.getPayments().catch(() => null),
+      api.getClients().catch(() => null),
+    ])
+    if (Array.isArray(casesData)) writeStorage(CASES_KEY, casesData)
+    if (Array.isArray(billsData)) writeStorage(BILLS_KEY, billsData)
+    if (Array.isArray(paymentsData)) writeStorage(PAYMENTS_KEY, paymentsData)
+    if (Array.isArray(clientsData)) writeStorage(CLIENTS_KEY, clientsData)
+  } catch {
+    // fallback to existing storage
+  }
+  return getDueList()
 }
 
 // -------------------------------------------------------------

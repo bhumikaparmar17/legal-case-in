@@ -23,11 +23,17 @@ export default function IncomeExpenseReport() {
   const [appliedFrom, setAppliedFrom] = useState('2026-11-15')
   const [appliedTo, setAppliedTo] = useState('2026-11-20')
   const [dateError, setDateError] = useState('')
+  const [showPreviousBalance, setShowPreviousBalance] = useState(true)
 
   useEffect(() => {
-    Promise.all([api.getPayments(), api.getExpenses()]).then(([pData, eData]) => {
+    Promise.all([
+      api.getPayments().catch(() => null),
+      api.getExpenses().catch(() => null),
+      api.getConsultancyFees().catch(() => null),
+    ]).then(([pData, eData, cData]) => {
       if (Array.isArray(pData)) setPayments(pData)
       if (Array.isArray(eData)) setExpenses(eData)
+      if (Array.isArray(cData)) setConsultancy(cData)
     }).catch(() => {})
 
     return onStorageUpdate(() => {
@@ -102,9 +108,22 @@ export default function IncomeExpenseReport() {
     })
   }, [allExpenseEntries, appliedFrom, appliedTo])
 
+  const previousBalance = useMemo(() => {
+    if (!appliedFrom) return 0
+    const prevInc = allIncomeEntries
+      .filter((item) => item.date && item.date < appliedFrom)
+      .reduce((acc, item) => acc + item.amount, 0)
+    const prevExp = allExpenseEntries
+      .filter((item) => item.date && item.date < appliedFrom)
+      .reduce((acc, item) => acc + item.amount, 0)
+    return prevInc - prevExp
+  }, [allIncomeEntries, allExpenseEntries, appliedFrom])
+
+  const openingBalance = showPreviousBalance ? previousBalance : 0
   const totalIncome = filteredIncome.reduce((acc, item) => acc + item.amount, 0)
+  const grandTotal = openingBalance + totalIncome
   const totalExpense = filteredExpenses.reduce((acc, item) => acc + item.amount, 0)
-  const netProfit = totalIncome - totalExpense
+  const closingBalance = grandTotal - totalExpense
 
   const handleApplyFilter = (e) => {
     if (e) e.preventDefault()
@@ -152,7 +171,11 @@ export default function IncomeExpenseReport() {
     }
 
     rows.push([])
-    rows.push(['Total Income', totalIncome, '', 'Total Expense', totalExpense, `Profit: ${netProfit}`])
+    if (showPreviousBalance) {
+      rows.push(['Opening Balance', openingBalance, '', 'Grand Total', grandTotal, ''])
+    }
+    rows.push(["Today's Earning (Total Income)", totalIncome, '', 'Total Expense', totalExpense, ''])
+    rows.push(['Grand Total', grandTotal, '', 'Closing Balance', closingBalance, ''])
 
     const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((r) => r.join(',')).join('\n')
     const encodedUri = encodeURI(csvContent)
@@ -402,34 +425,112 @@ export default function IncomeExpenseReport() {
                 <div style={{ flex: 1, minHeight: '60px', background: '#94a3b8' }} />
               </div>
 
-              {/* Bottom: Total Income Box */}
+              {/* Bottom: Previous Balance Option + Opening Balance + Today's Earning + Grand Total */}
               <div
                 style={{
-                  padding: '10px 14px',
+                  padding: '12px 16px',
                   background: '#f8fafc',
                   borderTop: '1.5px solid #0f172a',
                   display: 'flex',
-                  justifyContent: 'flex-end',
+                  justifyContent: 'space-between',
                   alignItems: 'center',
-                  gap: '8px'
+                  gap: '14px',
+                  flexWrap: 'wrap',
+                  minHeight: '116px',
+                  boxSizing: 'border-box',
                 }}
               >
-                <span style={{ fontSize: '13px', fontStyle: 'italic', fontWeight: '700', color: '#0f172a' }}>
-                  Total Income:
-                </span>
-                <div
+                <label
                   style={{
-                    border: '1.5px solid #0f172a',
-                    padding: '4px 16px',
-                    fontSize: '14px',
-                    fontWeight: '800',
-                    background: '#ffffff',
-                    color: '#0f172a',
-                    minWidth: '100px',
-                    textAlign: 'right'
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '8px',
+                    padding: '7px 12px',
+                    borderRadius: '8px',
+                    background: showPreviousBalance ? '#eff6ff' : '#ffffff',
+                    border: `1px solid ${showPreviousBalance ? '#93c5fd' : '#cbd5e1'}`,
+                    fontSize: '12.5px',
+                    fontWeight: '700',
+                    color: showPreviousBalance ? '#1e40af' : '#334155',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                    boxShadow: '0 1px 2px rgba(15, 23, 42, 0.04)',
                   }}
                 >
-                  {totalIncome.toLocaleString('en-IN')}
+                  <input
+                    type="checkbox"
+                    checked={showPreviousBalance}
+                    onChange={(e) => setShowPreviousBalance(e.target.checked)}
+                    style={{ width: '15px', height: '15px', cursor: 'pointer', accentColor: '#2563eb' }}
+                  />
+                  <span>Show Previous Balance</span>
+                </label>
+
+                <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', marginLeft: 'auto' }}>
+                  {showPreviousBalance && (
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
+                        Opening Balance:
+                      </span>
+                      <div
+                        style={{
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '6px',
+                          padding: '4px 12px',
+                          fontSize: '13.5px',
+                          fontWeight: '800',
+                          background: '#ffffff',
+                          color: openingBalance >= 0 ? '#0f172a' : '#dc2626',
+                          minWidth: '120px',
+                          textAlign: 'right',
+                        }}
+                      >
+                        ₹{openingBalance.toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  )}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
+                      Today&apos;s Earning:
+                    </span>
+                    <div
+                      style={{
+                        border: '1px solid #bbf7d0',
+                        borderRadius: '6px',
+                        padding: '4px 12px',
+                        fontSize: '13.5px',
+                        fontWeight: '800',
+                        background: '#f0fdf4',
+                        color: '#15803d',
+                        minWidth: '120px',
+                        textAlign: 'right',
+                      }}
+                    >
+                      ₹{totalIncome.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1' }}>
+                    <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a' }}>
+                      Grand Total:
+                    </span>
+                    <div
+                      style={{
+                        border: '1.5px solid #0f172a',
+                        borderRadius: '6px',
+                        padding: '4px 12px',
+                        fontSize: '14px',
+                        fontWeight: '900',
+                        background: '#ffffff',
+                        color: grandTotal >= 0 ? '#0f172a' : '#dc2626',
+                        minWidth: '120px',
+                        textAlign: 'right',
+                      }}
+                    >
+                      ₹{grandTotal.toLocaleString('en-IN')}
+                    </div>
+                  </div>
                 </div>
               </div>
             </div>
@@ -511,57 +612,81 @@ export default function IncomeExpenseReport() {
                 <div style={{ flex: 1, minHeight: '60px', background: '#94a3b8' }} />
               </div>
 
-              {/* Bottom: Total Expense & Profit (Exact Layout from Screenshot) */}
+              {/* Bottom: Grand Total, Total Expense & Closing Balance */}
               <div
                 style={{
-                  padding: '10px 14px',
+                  padding: '12px 16px',
                   background: '#f8fafc',
                   borderTop: '1.5px solid #0f172a',
                   display: 'flex',
                   flexDirection: 'column',
+                  justifyContent: 'center',
                   alignItems: 'flex-end',
-                  gap: '6px'
+                  gap: '6px',
+                  minHeight: '116px',
+                  boxSizing: 'border-box',
                 }}
               >
-                {/* Total Expense: [ 9700 ] */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontStyle: 'italic', fontWeight: '700', color: '#0f172a' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
+                    Grand Total:
+                  </span>
+                  <div
+                    style={{
+                      border: '1px solid #cbd5e1',
+                      borderRadius: '6px',
+                      padding: '4px 12px',
+                      fontSize: '13.5px',
+                      fontWeight: '800',
+                      background: '#ffffff',
+                      color: grandTotal >= 0 ? '#0f172a' : '#dc2626',
+                      minWidth: '120px',
+                      textAlign: 'right',
+                    }}
+                  >
+                    ₹{grandTotal.toLocaleString('en-IN')}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
                     Total Expense:
                   </span>
                   <div
                     style={{
-                      border: '1.5px solid #0f172a',
-                      padding: '4px 16px',
-                      fontSize: '14px',
+                      border: '1px solid #fecaca',
+                      borderRadius: '6px',
+                      padding: '4px 12px',
+                      fontSize: '13.5px',
                       fontWeight: '800',
-                      background: '#ffffff',
-                      color: '#0f172a',
-                      minWidth: '100px',
-                      textAlign: 'right'
+                      background: '#fef2f2',
+                      color: '#dc2626',
+                      minWidth: '120px',
+                      textAlign: 'right',
                     }}
                   >
-                    {totalExpense.toLocaleString('en-IN')}
+                    ₹{totalExpense.toLocaleString('en-IN')}
                   </div>
                 </div>
 
-                {/* Profit: [ 11187 ] */}
-                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '13px', fontStyle: 'italic', fontWeight: '700', color: '#0f172a' }}>
-                    Profit:
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a' }}>
+                    Closing Balance:
                   </span>
                   <div
                     style={{
-                      border: '1.5px solid #0f172a',
-                      padding: '4px 16px',
+                      border: `1.5px solid ${closingBalance >= 0 ? '#15803d' : '#dc2626'}`,
+                      borderRadius: '6px',
+                      padding: '4px 12px',
                       fontSize: '14px',
-                      fontWeight: '800',
-                      background: '#ffffff',
-                      color: netProfit >= 0 ? '#15803d' : '#dc2626',
-                      minWidth: '100px',
-                      textAlign: 'right'
+                      fontWeight: '900',
+                      background: closingBalance >= 0 ? '#f0fdf4' : '#fef2f2',
+                      color: closingBalance >= 0 ? '#15803d' : '#dc2626',
+                      minWidth: '120px',
+                      textAlign: 'right',
                     }}
                   >
-                    {netProfit.toLocaleString('en-IN')}
+                    ₹{closingBalance.toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>
