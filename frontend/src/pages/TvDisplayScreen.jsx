@@ -281,7 +281,7 @@ export default function TvDisplayScreen() {
         if (Array.isArray(annData)) {
           setAnnouncements(annData)
         }
-      }).catch(() => {})
+      }).catch(() => { })
     }, 3500)
 
     return () => {
@@ -307,9 +307,9 @@ export default function TvDisplayScreen() {
     voiceQueue.unlockAudio()
     setAudioEnabled(true)
     if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen().catch(() => {})
+      document.documentElement.requestFullscreen().catch(() => { })
     } else {
-      document.exitFullscreen().catch(() => {})
+      document.exitFullscreen().catch(() => { })
     }
   }
 
@@ -317,11 +317,11 @@ export default function TvDisplayScreen() {
     if (!audioEnabled) {
       voiceQueue.unlockAudio()
       setAudioEnabled(true)
-      try { localStorage.setItem('legalcase_tv_audio_enabled', 'true') } catch {}
+      try { localStorage.setItem('legalcase_tv_audio_enabled', 'true') } catch { }
     } else {
       voiceQueue.clearAll()
       setAudioEnabled(false)
-      try { localStorage.setItem('legalcase_tv_audio_enabled', 'false') } catch {}
+      try { localStorage.setItem('legalcase_tv_audio_enabled', 'false') } catch { }
     }
   }
 
@@ -334,7 +334,7 @@ export default function TvDisplayScreen() {
       } else {
         next = [...prev, code]
       }
-      try { localStorage.setItem('legalcase_tv_langs', JSON.stringify(next)) } catch {}
+      try { localStorage.setItem('legalcase_tv_langs', JSON.stringify(next)) } catch { }
       return next
     })
   }
