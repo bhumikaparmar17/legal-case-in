@@ -1022,14 +1022,14 @@ export default function ClientManagement({ viewMode }) {
                     setCurrentPage(1)
                   }}
                   className="form-input form-select"
-                  style={{ height: '30px', width: '115px', padding: '0 22px 0 8px', fontSize: '11.5px', fontWeight: '600', flexShrink: 0 }}
+                  style={{ height: '32px', width: '115px', padding: '0 22px 0 8px', fontSize: '11.5px', fontWeight: '600', flexShrink: 0 }}
                   title="Search Mode"
                 >
                   <option value="all">All Fields</option>
                   <option value="clientId">Client ID</option>
                 </select>
                 <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
-                  <Search size={14} className="search-ic" />
+                  <Search size={14} className="search-ic" style={{ left: '10px' }} />
                   <input
                     type="text"
                     placeholder={searchMode === 'clientId' ? 'Enter exact Client ID (e.g. 105)...' : 'Search by client ID, name, mobile, extra phone, category or address...'}
@@ -1039,9 +1039,10 @@ export default function ClientManagement({ viewMode }) {
                       setCurrentPage(1)
                     }}
                     className="table-search-input"
+                    style={{ paddingLeft: '32px' }}
                   />
                   {search && (
-                    <button className="clear-search-btn" onClick={() => { setSearch(''); setCurrentPage(1); }}>
+                    <button className="clear-search-btn" style={{ right: '8px' }} onClick={() => { setSearch(''); setCurrentPage(1); }}>
                       ×
                     </button>
                   )}

@@ -644,26 +644,64 @@ export default function WaitingList() {
           {/* TV Announcements Management Modal */}
           {showNoticeModal && (
             <div className="mgmt-modal-overlay" onClick={() => setShowNoticeModal(false)}>
-              <div className="mgmt-modal-box" style={{ maxWidth: '580px', width: '92%' }} onClick={(e) => e.stopPropagation()}>
-                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <Megaphone size={16} color="#d97706" />
+              <div
+                className="mgmt-modal-box"
+                style={{ maxWidth: '600px', width: '92%', padding: '18px 22px 20px', borderRadius: '14px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="mgmt-modal-header"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}
+                >
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '700', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Megaphone size={17} color="#d97706" />
                     <span>Manage TV Announcements &amp; Notices</span>
                   </h3>
-                  <button className="clear-search-btn" onClick={() => setShowNoticeModal(false)}>✕</button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNoticeModal(false)}
+                    aria-label="Close modal"
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '7px',
+                      border: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      color: '#475569',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: 'pointer',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
 
-                <div style={{ marginTop: '14px', maxHeight: '75vh', overflowY: 'auto' }}>
-                  <form onSubmit={handleAddNotice} style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-                    <div style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a', marginBottom: '8px' }}>
+                <div style={{ marginTop: '14px', maxHeight: '72vh', overflowY: 'auto', paddingRight: '2px' }}>
+                  <form
+                    onSubmit={handleAddNotice}
+                    style={{
+                      background: '#f8fafc',
+                      padding: '16px',
+                      borderRadius: '10px',
+                      border: '1px solid #e2e8f0',
+                      marginBottom: '18px',
+                    }}
+                  >
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: '#0f172a', marginBottom: '12px' }}>
                       Publish New Notice to TV Display
                     </div>
 
-                    <div className="form-field" style={{ marginBottom: '8px' }}>
-                      <label className="field-lbl">Notice Headline / Title <span className="req">*</span></label>
+                    <div className="form-field" style={{ marginBottom: '12px' }}>
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>
+                        Notice Headline / Title <span className="req">*</span>
+                      </label>
                       <input
                         type="text"
                         className="form-input"
+                        style={{ padding: '8px 12px', height: '36px', fontSize: '13px', background: '#ffffff' }}
                         value={noticeForm.headline}
                         onChange={(e) => setNoticeForm((p) => ({ ...p, headline: e.target.value }))}
                         placeholder="e.g. Special Lok Adalat Hearing Notice..."
@@ -671,11 +709,14 @@ export default function WaitingList() {
                       />
                     </div>
 
-                    <div className="form-field" style={{ marginBottom: '8px' }}>
-                      <label className="field-lbl">Detailed Message (Supports Multi-line) <span className="req">*</span></label>
+                    <div className="form-field" style={{ marginBottom: '12px' }}>
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>
+                        Detailed Message (Supports Multi-line) <span className="req">*</span>
+                      </label>
                       <textarea
-                        rows={2}
+                        rows={3}
                         className="form-input form-textarea"
+                        style={{ padding: '9px 12px', minHeight: '74px', fontSize: '13px', background: '#ffffff' }}
                         value={noticeForm.text}
                         onChange={(e) => setNoticeForm((p) => ({ ...p, text: e.target.value }))}
                         placeholder="Enter full notice message for TV display..."
@@ -683,23 +724,25 @@ export default function WaitingList() {
                       />
                     </div>
 
-                    <div className="form-row-2" style={{ marginBottom: '10px' }}>
+                    <div className="form-row-2" style={{ gap: '12px', marginBottom: '14px' }}>
                       <div className="form-field">
-                        <label className="field-lbl">Notice Priority</label>
+                        <label className="field-lbl" style={{ marginBottom: '4px' }}>Notice Priority</label>
                         <select
                           className="form-input form-select"
+                          style={{ padding: '0 26px 0 11px', height: '36px', fontSize: '13px', background: '#ffffff' }}
                           value={noticeForm.priority}
                           onChange={(e) => setNoticeForm((p) => ({ ...p, priority: e.target.value }))}
                         >
-                          <option value="Normal">Normal Advisory (7.5s Display)</option>
-                          <option value="Urgent">🚨 Urgent Priority (14s + Red Glow)</option>
+                          <option value="Normal">Normal Advisory</option>
+                          <option value="Urgent">Urgent Priority (Red Highlight)</option>
                         </select>
                       </div>
 
                       <div className="form-field">
-                        <label className="field-lbl">Category Badge</label>
+                        <label className="field-lbl" style={{ marginBottom: '4px' }}>Category Badge</label>
                         <select
                           className="form-input form-select"
+                          style={{ padding: '0 26px 0 11px', height: '36px', fontSize: '13px', background: '#ffffff' }}
                           value={noticeForm.tag}
                           onChange={(e) => setNoticeForm((p) => ({ ...p, tag: e.target.value }))}
                         >
@@ -712,24 +755,24 @@ export default function WaitingList() {
                       </div>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                      <button type="submit" className="btn-primary" style={{ padding: '6px 14px', fontSize: '12px' }}>
-                        <Plus size={13} />
+                    <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '10px', borderTop: '1px solid #e2e8f0' }}>
+                      <button type="submit" className="btn-primary" style={{ padding: '8px 16px', fontSize: '12.5px', borderRadius: '8px' }}>
+                        <Plus size={14} />
                         <span>Publish to TV</span>
                       </button>
                     </div>
                   </form>
 
                   {/* Existing Notices List */}
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <span style={{ fontSize: '12px', fontWeight: '700', color: '#475569' }}>
+                  <div style={{ paddingBottom: '4px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                      <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155' }}>
                         Active Notices on TV ({announcements.length})
                       </span>
                       <button
                         type="button"
                         onClick={handleResetNotices}
-                        style={{ background: 'transparent', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '11px', textDecoration: 'underline' }}
+                        style={{ background: 'transparent', border: 'none', color: '#2563eb', cursor: 'pointer', fontSize: '12px', fontWeight: '600', textDecoration: 'underline' }}
                       >
                         Reset Defaults
                       </button>
@@ -743,20 +786,21 @@ export default function WaitingList() {
                             background: '#ffffff',
                             border: a.priority === 'Urgent' ? '1px solid #fca5a5' : '1px solid #e2e8f0',
                             borderLeft: a.priority === 'Urgent' ? '4px solid #ef4444' : '4px solid #f59e0b',
-                            borderRadius: '6px',
-                            padding: '8px 12px',
+                            borderRadius: '8px',
+                            padding: '10px 12px',
                             display: 'flex',
                             justifyContent: 'space-between',
                             alignItems: 'center',
+                            gap: '12px',
                           }}
                         >
-                          <div style={{ flex: 1, marginRight: '10px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                               <span style={{
                                 fontSize: '10px',
                                 fontWeight: '700',
-                                padding: '1px 5px',
-                                borderRadius: '3px',
+                                padding: '2px 6px',
+                                borderRadius: '4px',
                                 background: a.priority === 'Urgent' ? '#fee2e2' : '#fef3c7',
                                 color: a.priority === 'Urgent' ? '#b91c1c' : '#92400e',
                               }}>
@@ -764,7 +808,7 @@ export default function WaitingList() {
                               </span>
                               <strong style={{ fontSize: '13px', color: '#0f172a' }}>{a.headline}</strong>
                             </div>
-                            <div style={{ fontSize: '11px', color: '#64748b', marginTop: '2px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '380px' }}>
+                            <div style={{ fontSize: '11.5px', color: '#64748b', marginTop: '3px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                               {a.text}
                             </div>
                           </div>

@@ -226,110 +226,125 @@ export default function ClientLedgerReport() {
           <div
             className="panel"
             style={{
-              background: '#f8fafc',
-              border: '1.5px solid #0f172a',
-              borderRadius: '6px',
-              padding: '14px 18px',
+              background: '#ffffff',
+              border: '1px solid #e2e8f0',
+              borderRadius: '12px',
+              padding: '16px 18px',
               marginBottom: '16px',
+              boxShadow: '0 1px 3px rgba(15, 23, 42, 0.05)',
+              overflow: 'hidden',
             }}
           >
-            <form onSubmit={handleSearch} style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center' }}>
-              {/* Client Id Search Box */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <label style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', whiteSpace: 'nowrap' }}>
-                  Client Id:
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. 2056 or CL-1001"
-                  value={clientIdInput}
-                  onChange={(e) => setClientIdInput(e.target.value)}
-                  style={{
-                    padding: '6px 10px',
-                    border: '1.5px solid #0f172a',
-                    borderRadius: '4px',
-                    fontSize: '13px',
-                    fontWeight: '700',
-                    width: '130px',
-                    background: '#ffffff',
-                    color: '#0f172a'
-                  }}
-                />
-                <button
-                  type="submit"
-                  style={{
-                    padding: '6px 14px',
-                    background: '#ffffff',
-                    border: '1.5px solid #0f172a',
-                    borderRadius: '4px',
-                    fontWeight: '700',
-                    fontSize: '12px',
-                    cursor: 'pointer',
-                    boxShadow: '1px 1px 0px #0f172a'
-                  }}
-                >
-                  Search
-                </button>
-              </div>
+            <form onSubmit={handleSearch} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+                {/* Client Id Search Box */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
+                  <label style={{ fontSize: '12.5px', fontWeight: '700', color: '#334155', whiteSpace: 'nowrap' }}>
+                    Client ID:
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 2056 or CL-1001"
+                    value={clientIdInput}
+                    onChange={(e) => setClientIdInput(e.target.value)}
+                    className="form-input"
+                    style={{
+                      height: '34px',
+                      padding: '0 10px',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                      width: '130px',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                    style={{
+                      height: '34px',
+                      padding: '0 14px',
+                      fontSize: '12.5px',
+                    }}
+                  >
+                    Search
+                  </button>
+                </div>
 
-              {/* Client Name Display Box */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1', minWidth: '240px' }}>
-                <span style={{ fontSize: '13px', fontStyle: 'italic', color: '#334155', whiteSpace: 'nowrap' }}>
-                  Client Name:
-                </span>
-                <div
-                  style={{
-                    flex: 1,
-                    padding: '6px 12px',
-                    background: '#ffffff',
-                    border: '1px solid #94a3b8',
-                    borderRadius: '4px',
-                    fontSize: '13px',
-                    fontWeight: '700',
-                    color: '#0f172a',
-                    whiteSpace: 'nowrap',
-                    overflow: 'hidden',
-                    textOverflow: 'ellipsis'
-                  }}
-                >
-                  {activeClient ? activeClient.name : '—'}
+                {/* Client Name Display Box */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 240px', minWidth: 0 }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: '600', color: '#64748b', whiteSpace: 'nowrap' }}>
+                    Client Name:
+                  </span>
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: '34px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: '0 12px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '7px',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                      color: '#0f172a',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {activeClient ? activeClient.name : '—'}
+                  </div>
+                </div>
+
+                {/* Phone No Display Box */}
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '0 1 230px', minWidth: '180px' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: '600', color: '#64748b', whiteSpace: 'nowrap' }}>
+                    Phone No:
+                  </span>
+                  <div
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: '34px',
+                      display: 'flex',
+                      alignItems: 'center',
+                      padding: '0 12px',
+                      background: '#f8fafc',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '7px',
+                      fontSize: '13px',
+                      fontWeight: '600',
+                      color: '#0f172a',
+                      whiteSpace: 'nowrap',
+                      overflow: 'hidden',
+                      textOverflow: 'ellipsis',
+                    }}
+                  >
+                    {activeClient ? (activeClient.phone ? `${activeClient.phone} - ${activeClient.name.split(' ')[0]}` : '—') : '—'}
+                  </div>
                 </div>
               </div>
 
-              {/* Phone No Display Box */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', minWidth: '220px' }}>
-                <span style={{ fontSize: '13px', fontStyle: 'italic', color: '#334155', whiteSpace: 'nowrap' }}>
-                  Phone No:
+              {/* Quick Dropdown Selector (Full Width Constrained — Never Overflows) */}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', minWidth: 0 }}>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                  Quick Select Client:
                 </span>
-                <div
-                  style={{
-                    flex: 1,
-                    padding: '6px 12px',
-                    background: '#ffffff',
-                    border: '1px solid #94a3b8',
-                    borderRadius: '4px',
-                    fontSize: '13px',
-                    fontWeight: '600',
-                    color: '#0f172a'
-                  }}
-                >
-                  {activeClient ? (activeClient.phone ? `${activeClient.phone} - ${activeClient.name.split(' ')[0]}` : '—') : '—'}
-                </div>
-              </div>
-
-              {/* Quick Dropdown Selector */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <select
                   value={activeClient ? activeClient.id : ''}
                   onChange={(e) => handleSelectClient(e.target.value)}
+                  className="form-input form-select"
                   style={{
-                    padding: '6px 8px',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '4px',
-                    fontSize: '12px',
-                    background: '#ffffff',
-                    color: '#475569',
-                    cursor: 'pointer'
+                    flex: 1,
+                    width: '100%',
+                    maxWidth: '100%',
+                    minWidth: 0,
+                    height: '34px',
+                    padding: '0 28px 0 10px',
+                    fontSize: '12.5px',
+                    color: '#334155',
+                    cursor: 'pointer',
                   }}
                 >
                   {clients.map((c) => (

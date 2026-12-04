@@ -622,19 +622,46 @@ export default function ExtraBriefAdvocate() {
           {/* Add / Edit Brief Modal */}
           {showModal && (
             <div className="mgmt-modal-overlay" onClick={() => setShowModal(false)}>
-              <div className="mgmt-modal-box" style={{ maxWidth: '520px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
-                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>
+              <div
+                className="mgmt-modal-box"
+                style={{ maxWidth: '580px', width: '92%', padding: '18px 22px 20px', borderRadius: '14px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="mgmt-modal-header"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}
+                >
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '700', color: '#0f172a' }}>
                     {editingBrief ? 'Edit Court Brief' : 'New Extra Brief for Court to Other Advocate'}
                   </h3>
-                  <button className="clear-search-btn" onClick={() => setShowModal(false)}>✕</button>
+                  <button
+                    type="button"
+                    onClick={() => setShowModal(false)}
+                    aria-label="Close modal"
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '7px',
+                      border: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      color: '#475569',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: 'pointer',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
 
-                <form onSubmit={handleSave} style={{ marginTop: '12px' }}>
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
-                    <label className="field-lbl">Autofill from Registered Client</label>
+                <form onSubmit={handleSave} style={{ marginTop: '14px', display: 'grid', gap: '12px' }}>
+                  <div className="form-field">
+                    <label className="field-lbl" style={{ marginBottom: '4px' }}>Autofill from Registered Client</label>
                     <select
                       className="form-input form-select"
+                      style={{ height: '36px', padding: '0 28px 0 11px', fontSize: '13px' }}
                       onChange={(e) => handleClientSelect(e.target.value)}
                     >
                       <option value="">-- Choose Existing Client --</option>
@@ -644,12 +671,13 @@ export default function ExtraBriefAdvocate() {
                     </select>
                   </div>
 
-                  <div className="form-row-2" style={{ marginBottom: '10px' }}>
+                  <div className="form-row-2" style={{ gap: '12px' }}>
                     <div className="form-field">
-                      <label className="field-lbl">Client Full Name <span className="req">*</span></label>
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>Client Full Name <span className="req">*</span></label>
                       <input
                         type="text"
                         className="form-input"
+                        style={{ height: '36px', padding: '8px 12px', fontSize: '13px' }}
                         value={formData.clientName}
                         onChange={(e) => setFormData((p) => ({ ...p, clientName: e.target.value }))}
                         placeholder="e.g. Rajesh Kumar Sharma"
@@ -658,10 +686,11 @@ export default function ExtraBriefAdvocate() {
                       />
                     </div>
                     <div className="form-field">
-                      <label className="field-lbl">Brief Date <span className="req">*</span></label>
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>Brief Date <span className="req">*</span></label>
                       <input
                         type="date"
                         className="form-input"
+                        style={{ height: '36px', padding: '8px 12px', fontSize: '13px' }}
                         value={formData.date}
                         onChange={(e) => setFormData((p) => ({ ...p, date: e.target.value }))}
                         required
@@ -670,9 +699,9 @@ export default function ExtraBriefAdvocate() {
                   </div>
 
                   {/* ID Option Toggle */}
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
-                    <label className="field-lbl">ID Number Specification Option <span className="req">*</span></label>
-                    <div style={{ display: 'flex', gap: '16px', alignItems: 'center', padding: '8px 12px', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+                  <div className="form-field">
+                    <label className="field-lbl" style={{ marginBottom: '4px' }}>ID Number Specification Option <span className="req">*</span></label>
+                    <div style={{ display: 'flex', gap: '18px', alignItems: 'center', padding: '9px 12px', background: '#f8fafc', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
                       <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '13px', cursor: 'pointer' }}>
                         <input
                           type="radio"
@@ -696,11 +725,12 @@ export default function ExtraBriefAdvocate() {
                   </div>
 
                   {formData.hasIdNumber && (
-                    <div className="form-field" style={{ marginBottom: '10px' }}>
-                      <label className="field-lbl">ID Number</label>
+                    <div className="form-field">
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>ID Number</label>
                       <input
                         type="text"
                         className="form-input"
+                        style={{ height: '36px', padding: '8px 12px', fontSize: '13px' }}
                         value={formData.idNumber}
                         onChange={(e) => setFormData((p) => ({ ...p, idNumber: e.target.value }))}
                         placeholder="e.g. ID-101, CL-1001"
@@ -708,11 +738,12 @@ export default function ExtraBriefAdvocate() {
                     </div>
                   )}
 
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
-                    <label className="field-lbl">Briefed Advocate / Law Clerk Name <span className="req">*</span></label>
+                  <div className="form-field">
+                    <label className="field-lbl" style={{ marginBottom: '4px' }}>Briefed Advocate / Law Clerk Name <span className="req">*</span></label>
                     <input
                       type="text"
                       className="form-input"
+                      style={{ height: '36px', padding: '8px 12px', fontSize: '13px' }}
                       value={formData.advocateLawClerk}
                       onChange={(e) => setFormData((p) => ({ ...p, advocateLawClerk: e.target.value }))}
                       placeholder="e.g. Adv. Somnath Das or Bikash Mondal (Law Clerk)"
@@ -720,22 +751,24 @@ export default function ExtraBriefAdvocate() {
                     />
                   </div>
 
-                  <div className="form-row-2" style={{ marginBottom: '10px' }}>
+                  <div className="form-row-2" style={{ gap: '12px' }}>
                     <div className="form-field">
-                      <label className="field-lbl">Court Name</label>
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>Court Name</label>
                       <input
                         type="text"
                         className="form-input"
+                        style={{ height: '36px', padding: '8px 12px', fontSize: '13px' }}
                         value={formData.courtName}
                         onChange={(e) => setFormData((p) => ({ ...p, courtName: e.target.value }))}
                         placeholder="e.g. ACJM Court, Contai"
                       />
                     </div>
                     <div className="form-field">
-                      <label className="field-lbl">Case Number</label>
+                      <label className="field-lbl" style={{ marginBottom: '4px' }}>Case Number</label>
                       <input
                         type="text"
                         className="form-input"
+                        style={{ height: '36px', padding: '8px 12px', fontSize: '13px' }}
                         value={formData.caseNumber}
                         onChange={(e) => setFormData((p) => ({ ...p, caseNumber: e.target.value }))}
                         placeholder="e.g. CR/342/2026"
@@ -743,18 +776,19 @@ export default function ExtraBriefAdvocate() {
                     </div>
                   </div>
 
-                  <div className="form-field" style={{ marginBottom: '14px' }}>
-                    <label className="field-lbl">Evidence &amp; Cross-Examination Particulars</label>
+                  <div className="form-field">
+                    <label className="field-lbl" style={{ marginBottom: '4px' }}>Evidence &amp; Cross-Examination Particulars</label>
                     <textarea
                       rows={3}
                       className="form-input form-textarea"
+                      style={{ padding: '9px 12px', minHeight: '76px', fontSize: '13px' }}
                       value={formData.evidenceDetails}
                       onChange={(e) => setFormData((p) => ({ ...p, evidenceDetails: e.target.value }))}
                       placeholder="e.g. Deposition notes of PW-3, seizure memo examination, documents to produce..."
                     />
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', paddingTop: '12px', borderTop: '1px solid #e2e8f0', marginTop: '2px' }}>
                     <button type="button" className="btn-secondary" onClick={() => setShowModal(false)}>Cancel</button>
                     <button type="submit" className="btn-primary" style={{ background: '#dc2626', borderColor: '#b91c1c' }}>
                       {editingBrief ? 'Update Brief' : 'Save Court Brief'}

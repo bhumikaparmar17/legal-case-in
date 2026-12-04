@@ -425,7 +425,7 @@ export default function NextDateReminders() {
                 style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontWeight: '700' }}
               >
                 <Plus size={15} strokeWidth={2.4} />
-                <span>+ New Entry</span>
+                <span>New Entry</span>
               </button>
 
               <button className="btn-secondary" onClick={() => window.print()}>
@@ -1070,20 +1070,43 @@ export default function NextDateReminders() {
           {/* ---------------- Section 4: + NEW ENTRY MODAL ---------------- */}
           {showNewEntryModal && (
             <div className="mgmt-modal-overlay" onClick={() => setShowNewEntryModal(false)}>
-              <div className="mgmt-modal-box" style={{ maxWidth: '680px', width: '92%' }} onClick={(e) => e.stopPropagation()}>
-                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ width: '32px', height: '32px', borderRadius: '6px', background: '#f5f3ff', color: '#7c3aed', display: 'grid', placeItems: 'center' }}>
+              <div
+                className="mgmt-modal-box"
+                style={{ maxWidth: '680px', width: '92%', padding: '18px 22px 20px', borderRadius: '14px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <div style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#f5f3ff', color: '#7c3aed', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                       <Plus size={18} strokeWidth={2.4} />
                     </div>
                     <div>
-                      <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800' }}>+ New Case Entry</h3>
+                      <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a' }}>New Case Entry</h3>
                       <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
                         Register new case schedule entry in the active practice database
                       </p>
                     </div>
                   </div>
-                  <button className="clear-search-btn" onClick={() => setShowNewEntryModal(false)}>✕</button>
+                  <button
+                    type="button"
+                    onClick={() => setShowNewEntryModal(false)}
+                    aria-label="Close modal"
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '7px',
+                      border: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      color: '#475569',
+                      display: 'grid',
+                      placeItems: 'center',
+                      cursor: 'pointer',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
 
                 {/* Searchable Case / Client Dropdown */}
@@ -1353,21 +1376,22 @@ export default function NextDateReminders() {
 
                   {/* Section 4: Remarks & Notes */}
                   <div className="form-field" style={{ marginBottom: '16px' }}>
-                    <label className="field-lbl">Hearing Notes &amp; Remarks</label>
+                    <label className="field-lbl" style={{ marginBottom: '4px' }}>Hearing Notes &amp; Remarks</label>
                     <textarea
-                      rows={2}
+                      rows={3}
                       className="form-input form-textarea"
+                      style={{ padding: '9px 12px', minHeight: '72px', fontSize: '13px' }}
                       placeholder="Enter hearing instructions, witness summons or brief notes..."
                       value={newEntryForm.notes}
                       onChange={(e) => setNewEntryForm((p) => ({ ...p, notes: e.target.value }))}
                     />
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
                     <button type="button" className="btn-secondary" onClick={() => setShowNewEntryModal(false)}>
                       Cancel
                     </button>
-                    <button type="submit" className="btn-primary" style={{ background: '#7c3aed', borderColor: '#6d28d9', padding: '6px 16px' }}>
+                    <button type="submit" className="btn-primary" style={{ background: '#7c3aed', borderColor: '#6d28d9', padding: '8px 18px' }}>
                       Save New Entry
                     </button>
                   </div>
