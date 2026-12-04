@@ -2,10 +2,11 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   FileSpreadsheet, Calendar, Search, Printer, Download, ArrowLeft,
-  ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Filter
+  ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Filter, Scale
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import { getCases, getAppearances, onStorageUpdate } from '../services/storageService.js'
+import { api } from '../services/api.js'
 import './management.css'
 
 export default function DateWiseCaseSearch() {
@@ -27,6 +28,10 @@ export default function DateWiseCaseSearch() {
   const [viewMode, setViewMode] = useState('table') // 'table' | 'pdf'
 
   useEffect(() => {
+    api.getCases().then((data) => {
+      if (Array.isArray(data)) setCases(data)
+    }).catch(() => {})
+
     return onStorageUpdate(() => {
       setCases(getCases())
       setAppearances(getAppearances())
@@ -51,11 +56,11 @@ export default function DateWiseCaseSearch() {
           clientId: app.clientId || parentCase.clientId || '—',
           clientName: app.clientName || parentCase.clientName || '—',
           phone: app.phone || parentCase.phone || '—',
-          caseNumber: app.caseNumber || parentCase.caseNumber || '—',
+          caseNumber: app.caseNumber || parentCase.caseNumber || parentCase.caseNo || '—',
           courtName: app.courtName || parentCase.courtName || '—',
           appearanceDate: app.appearanceDate || parentCase.nextDate || '',
           purpose: app.purpose || parentCase.purpose || parentCase.caseDetails || parentCase.notes || 'Hearing Scheduled',
-          ppName: app.ppName || parentCase.ppName || 'State Public Prosecutor',
+          ppName: app.ppName || parentCase.ppName || '—',
           otherCaseNumber: app.otherCaseNumber || parentCase.otherCaseNumber || parentCase.otherCaseNo || '—',
         })
       }
@@ -73,11 +78,11 @@ export default function DateWiseCaseSearch() {
             clientId: cs.clientId || '—',
             clientName: cs.clientName || '—',
             phone: cs.phone || '—',
-            caseNumber: cs.caseNumber || '—',
+            caseNumber: cs.caseNumber || cs.caseNo || '—',
             courtName: cs.courtName || '—',
             appearanceDate: cs.nextDate,
             purpose: cs.purpose || cs.caseDetails || cs.notes || 'Court Hearing Scheduled',
-            ppName: cs.ppName || 'State Public Prosecutor',
+            ppName: cs.ppName || '—',
             otherCaseNumber: cs.otherCaseNumber || cs.otherCaseNo || '—',
           })
         }
@@ -99,6 +104,7 @@ export default function DateWiseCaseSearch() {
         const q = search.toLowerCase()
         const matches =
           (rec.clientId && rec.clientId.toLowerCase().includes(q)) ||
+          (rec.caseId && String(rec.caseId).toLowerCase().includes(q)) ||
           (rec.clientName && rec.clientName.toLowerCase().includes(q)) ||
           (rec.phone && rec.phone.includes(q)) ||
           (rec.caseNumber && rec.caseNumber.toLowerCase().includes(q)) ||
@@ -133,7 +139,7 @@ export default function DateWiseCaseSearch() {
       'Court Name',
       'Appearance Date',
       'For / Purpose of Hearing',
-      'PP Name',
+      'Contract',
       'Other Case Number'
     ]
     const rows = filteredRecords.map((r, idx) => [
@@ -145,7 +151,7 @@ export default function DateWiseCaseSearch() {
       `"${r.courtName || ''}"`,
       `"${r.appearanceDate || ''}"`,
       `"${(r.purpose || '').replace(/"/g, '""')}"`,
-      `"${r.ppName || ''}"`,
+      `"${r.caseId || ''}"`,
       `"${r.otherCaseNumber || ''}"`
     ])
     const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((row) => row.join(','))].join('\n')
@@ -339,7 +345,7 @@ export default function DateWiseCaseSearch() {
               <th style={{ width: '150px', color: '#ffffff' }}>COURT NAME</th>
               <th style={{ width: '115px', color: '#ffffff' }}>APPEARANCE DATE</th>
               <th style={{ minWidth: '220px', color: '#ffffff' }}>FOR / PURPOSE OF HEARING</th>
-              <th style={{ width: '130px', color: '#ffffff' }}>PP NAME</th>
+              <th style={{ width: '95px', color: '#ffffff' }}>CONTRACT</th>
               <th style={{ width: '120px', color: '#ffffff' }}>OTHER CASE NO</th>
             </tr>
           </thead>
@@ -408,10 +414,10 @@ export default function DateWiseCaseSearch() {
                     </span>
                   </td>
 
-                  {/* 9. PP Name */}
+                  {/* 9. Contract */}
                   <td>
-                    <span style={{ color: '#475569', fontSize: '11px' }}>
-                      {r.ppName || '—'}
+                    <span className="id-pill" style={{ background: '#ede9fe', color: '#5b21b6', border: '1px solid #c4b5fd', fontWeight: '800', padding: '2px 8px', borderRadius: '4px', fontSize: '11px', display: 'inline-block' }}>
+                      {r.caseId || '—'}
                     </span>
                   </td>
 
@@ -435,7 +441,78 @@ export default function DateWiseCaseSearch() {
 {
   viewMode === 'pdf' && (
     <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '2px solid #0f172a', padding: '24px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
-      <div style={{ background: '#dc2626', color: '#ffffff', padding: '8px 16px', textAlign: 'center', fontWeight: '900', fontSize: '16px', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '20px' }}>
+      {/* Advocate Letterhead Header (matching Image 2) */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '16px',
+          paddingBottom: '14px',
+          marginBottom: '14px',
+          borderBottom: '2px solid #0f172a',
+        }}
+      >
+        <div
+          style={{
+            width: '68px',
+            height: '68px',
+            borderRadius: '50%',
+            background: '#0f172a',
+            color: '#ffffff',
+            border: '3px double #ffffff',
+            outline: '2px solid #0f172a',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <Scale size={24} strokeWidth={2.2} />
+          <span style={{ fontSize: '8px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px' }}>ADVOCATE</span>
+        </div>
+
+        <div style={{ textAlign: 'center', flex: 1 }}>
+          <div style={{ fontSize: '22px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.2px', textDecoration: 'underline', textUnderlineOffset: '4px' }}>
+            ANUPAM MAITY
+          </div>
+          <div style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', marginTop: '3px', letterSpacing: '0.8px' }}>
+            ADVOCATE
+          </div>
+          <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#1e293b', marginTop: '2px' }}>
+            CONTAI CRIMINAL BAR ASSOCIATION
+          </div>
+          <div style={{ fontSize: '12px', fontWeight: '600', color: '#334155' }}>
+            CONTAI :: PURBA MEDINIPUR
+          </div>
+          <div style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a', marginTop: '2px' }}>
+            PHONE NO: {OFFICE.phone}
+          </div>
+        </div>
+
+        <div
+          style={{
+            width: '68px',
+            height: '68px',
+            borderRadius: '50%',
+            background: '#0f172a',
+            color: '#ffffff',
+            border: '3px double #ffffff',
+            outline: '2px solid #0f172a',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+          }}
+        >
+          <Scale size={24} strokeWidth={2.2} />
+          <span style={{ fontSize: '8px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px' }}>ADVOCATE</span>
+        </div>
+      </div>
+
+      <div style={{ background: '#dc2626', color: '#ffffff', padding: '7px 16px', textAlign: 'center', fontWeight: '900', fontSize: '15px', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '16px' }}>
         DATE WISE CASE SEARCHING
       </div>
 
@@ -479,7 +556,19 @@ export default function DateWiseCaseSearch() {
                 </div>
                 <div>
                   <strong>Client ID:</strong>{' '}
-                  <span style={{ fontWeight: '700', color: '#1d4ed8' }}>{rec.clientId}</span>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      border: '2px solid #1d4ed8',
+                      borderRadius: '3px',
+                      padding: '0 8px',
+                      fontWeight: '800',
+                      color: '#1e40af',
+                      background: '#eff6ff',
+                    }}
+                  >
+                    {rec.clientId}
+                  </span>
                 </div>
                 <div>
                   <strong>Mob. No. :</strong>{' '}
@@ -490,8 +579,19 @@ export default function DateWiseCaseSearch() {
                   <span style={{ fontWeight: '600', color: '#0f172a' }}>{rec.courtName}</span>
                 </div>
                 <div>
-                  <strong>Appearance Date:</strong>{' '}
-                  <span style={{ fontWeight: '700', color: '#b91c1c' }}>{rec.appearanceDate}</span>
+                  <strong>Due Date:</strong>{' '}
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      background: '#dc2626',
+                      color: '#ffffff',
+                      padding: '2px 9px',
+                      borderRadius: '3px',
+                      fontWeight: '800',
+                    }}
+                  >
+                    {rec.appearanceDate}
+                  </span>
                 </div>
               </div>
 
@@ -510,11 +610,35 @@ export default function DateWiseCaseSearch() {
               >
                 <div>
                   <strong>Case Number:</strong>{' '}
-                  <span style={{ color: '#7c3aed', fontWeight: '700' }}>{rec.caseNumber}</span>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      background: '#fde047',
+                      border: '1px solid #eab308',
+                      color: '#0f172a',
+                      padding: '1px 8px',
+                      borderRadius: '3px',
+                      fontWeight: '800',
+                    }}
+                  >
+                    {rec.caseNumber}
+                  </span>
                 </div>
                 <div>
-                  <strong>PP Name:</strong>{' '}
-                  <span style={{ color: '#0f172a' }}>{rec.ppName}</span>
+                  <strong>Contract:</strong>{' '}
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      background: '#ede9fe',
+                      border: '1.5px solid #7c3aed',
+                      color: '#5b21b6',
+                      padding: '1px 9px',
+                      borderRadius: '3px',
+                      fontWeight: '800',
+                    }}
+                  >
+                    {rec.caseId || '—'}
+                  </span>
                 </div>
                 <div>
                   <strong>Other Case No:</strong>{' '}
@@ -523,9 +647,22 @@ export default function DateWiseCaseSearch() {
               </div>
 
               {/* Row 3: For / Purpose of Hearing */}
-              <div style={{ paddingTop: '8px', fontSize: '12.5px', display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+              <div style={{ paddingTop: '8px', fontSize: '12.5px', display: 'flex', gap: '8px', alignItems: 'center' }}>
                 <strong style={{ minWidth: '55px', color: '#0f172a' }}>For :</strong>
-                <span style={{ color: '#1e293b', lineHeight: '1.4', wordBreak: 'break-word', whiteSpace: 'normal', fontWeight: '500' }}>
+                <span
+                  style={{
+                    display: 'inline-block',
+                    background: '#1d4ed8',
+                    color: '#ffffff',
+                    padding: '2px 10px',
+                    borderRadius: '2px',
+                    lineHeight: '1.4',
+                    wordBreak: 'break-word',
+                    whiteSpace: 'normal',
+                    fontWeight: '700',
+                    letterSpacing: '0.3px',
+                  }}
+                >
                   {rec.purpose}
                 </span>
               </div>

@@ -35,6 +35,7 @@ export default function ClientManagement({ viewMode }) {
     return String(maxId + 1)
   }, [clients])
   const [search, setSearch] = useState('')
+  const [searchMode, setSearchMode] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [formClientSearch, setFormClientSearch] = useState('')
@@ -402,22 +403,34 @@ export default function ClientManagement({ viewMode }) {
   }
 
   // Search filter
-  const filteredClients = clients.filter((c) => {
-    const q = search.toLowerCase()
-    const matchesOtherPhones = Array.isArray(c.otherPhones) && c.otherPhones.some(
-      (op) => (op.phone && op.phone.includes(q)) || (op.name && op.name.toLowerCase().includes(q))
-    )
-    return (
-      (c.id && c.id.toLowerCase().includes(q)) ||
-      (c.name && c.name.toLowerCase().includes(q)) ||
-      (c.phone && c.phone.includes(q)) ||
-      (c.extraPhone && c.extraPhone.includes(q)) ||
-      matchesOtherPhones ||
-      (c.relation && c.relation.toLowerCase().includes(q)) ||
-      (c.address && c.address.toLowerCase().includes(q)) ||
-      (c.clientCategory && c.clientCategory.toLowerCase().includes(q))
-    )
-  })
+  const filteredClients = clients
+    .filter((c) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      if (searchMode === 'clientId') {
+        return String(c.id || '').toLowerCase() === q
+      }
+      const matchesOtherPhones = Array.isArray(c.otherPhones) && c.otherPhones.some(
+        (op) => (op.phone && op.phone.includes(q)) || (op.name && op.name.toLowerCase().includes(q))
+      )
+      return (
+        (c.id && c.id.toLowerCase().includes(q)) ||
+        (c.name && c.name.toLowerCase().includes(q)) ||
+        (c.phone && c.phone.includes(q)) ||
+        (c.extraPhone && c.extraPhone.includes(q)) ||
+        matchesOtherPhones ||
+        (c.relation && c.relation.toLowerCase().includes(q)) ||
+        (c.address && c.address.toLowerCase().includes(q)) ||
+        (c.clientCategory && c.clientCategory.toLowerCase().includes(q))
+      )
+    })
+    .sort((a, b) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return 0
+      const aExact = String(a.id || '').toLowerCase() === q ? 1 : 0
+      const bExact = String(b.id || '').toLowerCase() === q ? 1 : 0
+      return bExact - aExact
+    })
 
   const selectedClient = clients.find((c) => c.id === selectedId) || null
 
@@ -1001,23 +1014,38 @@ export default function ClientManagement({ viewMode }) {
               </div>
 
               {/* Search Bar */}
-              <div className="table-search-bar">
-                <Search size={14} className="search-ic" />
-                <input
-                  type="text"
-                  placeholder="Search by client ID, name, mobile, extra phone, category or address..."
-                  value={search}
+              <div className="table-search-bar" style={{ gap: '8px' }}>
+                <select
+                  value={searchMode}
                   onChange={(e) => {
-                    setSearch(e.target.value)
+                    setSearchMode(e.target.value)
                     setCurrentPage(1)
                   }}
-                  className="table-search-input"
-                />
-                {search && (
-                  <button className="clear-search-btn" onClick={() => { setSearch(''); setCurrentPage(1); }}>
-                    ×
-                  </button>
-                )}
+                  className="form-input form-select"
+                  style={{ height: '30px', width: '115px', padding: '0 22px 0 8px', fontSize: '11.5px', fontWeight: '600', flexShrink: 0 }}
+                  title="Search Mode"
+                >
+                  <option value="all">All Fields</option>
+                  <option value="clientId">Client ID</option>
+                </select>
+                <div style={{ position: 'relative', flex: 1, display: 'flex', alignItems: 'center' }}>
+                  <Search size={14} className="search-ic" />
+                  <input
+                    type="text"
+                    placeholder={searchMode === 'clientId' ? 'Enter exact Client ID (e.g. 105)...' : 'Search by client ID, name, mobile, extra phone, category or address...'}
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value)
+                      setCurrentPage(1)
+                    }}
+                    className="table-search-input"
+                  />
+                  {search && (
+                    <button className="clear-search-btn" onClick={() => { setSearch(''); setCurrentPage(1); }}>
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Client Interactive Table */}

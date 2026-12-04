@@ -1507,7 +1507,13 @@ export function deleteExtraBrief(id) {
 // WAITING LIST APIS
 // -------------------------------------------------------------
 export function getWaitingList() {
-  return readStorage(WAITING_LIST_KEY, SEED_WAITING_LIST)
+  const list = readStorage(WAITING_LIST_KEY, SEED_WAITING_LIST)
+  if (!Array.isArray(list)) return []
+  return [...list].sort((a, b) => {
+    const na = parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0
+    const nb = parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0
+    return na - nb
+  })
 }
 
 export function saveWaitingListEntry(entryData) {
@@ -1531,7 +1537,7 @@ export function saveWaitingListEntry(entryData) {
     createdAt: new Date().toISOString(),
   }
 
-  const updated = [newEntry, ...list]
+  const updated = [...list, newEntry]
   writeStorage(WAITING_LIST_KEY, updated)
   api.createWaitingListEntry(entryData).then((res) => {
     if (res && res.id) {

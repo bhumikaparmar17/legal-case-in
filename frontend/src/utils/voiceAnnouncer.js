@@ -250,7 +250,12 @@ class SequentialVoiceQueue {
     }
 
     const pauseMs = nextItem.pauseAfterMs ?? LANGUAGE_PAUSE_MS
+    let finished = false
+    let safetyTimer = null
     const finish = () => {
+      if (finished) return
+      finished = true
+      if (safetyTimer) clearTimeout(safetyTimer)
       this.isSpeaking = false
       this.activeClientId = null
       this.pauseTimer = setTimeout(() => {
@@ -258,9 +263,13 @@ class SequentialVoiceQueue {
       }, pauseMs)
     }
 
+    safetyTimer = setTimeout(finish, Math.max(10000, nextItem.text.length * 160))
+
     utter.onend = finish
     utter.onerror = (err) => {
       if (err?.error === 'not-allowed') {
+        finished = true
+        if (safetyTimer) clearTimeout(safetyTimer)
         this.isSpeaking = false
         this.activeClientId = null
         this.queue = []

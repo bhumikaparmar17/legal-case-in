@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
   Briefcase, FolderPlus, Save, RefreshCw, Printer, XCircle, Search,
   Calendar, Building2, Gavel, ArrowLeft, CheckCircle2,
-  AlertCircle, ChevronRight, Hash, Phone, User, Trash2, Eye,
+  AlertCircle, ChevronRight, ChevronDown, Hash, Phone, User, Trash2, Eye,
   Download, Upload, FileSpreadsheet, MapPin, Scale, Check, Layers, Edit3
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
@@ -19,7 +19,6 @@ export default function CaseManagement() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const isNewParam = searchParams.get('action') === 'new'
-  const [activeView, setActiveView] = useState(() => (isNewParam ? 'form' : 'table'))
   const fileInputRef = useRef(null)
   const formPanelRef = useRef(null)
   const caseNoInputRef = useRef(null)
@@ -27,7 +26,6 @@ export default function CaseManagement() {
 
   useEffect(() => {
     if (searchParams.get('action') === 'new') {
-      setActiveView('form')
       handleClear()
       setTimeout(() => {
         caseNoInputRef.current?.focus()
@@ -37,8 +35,17 @@ export default function CaseManagement() {
 
   const [clients, setClients] = useState(() => getClients())
   const [cases, setCases] = useState(() => getCases())
+  const nextContractNo = useMemo(() => {
+    let maxId = 0
+    cases.forEach((c) => {
+      const num = parseInt(String(c.id || '').replace(/\D/g, ''), 10)
+      if (!isNaN(num) && num > maxId) maxId = num
+    })
+    return String(maxId + 1)
+  }, [cases])
   const [selectedCaseId, setSelectedCaseId] = useState(null)
   const [search, setSearch] = useState('')
+  const [searchMode, setSearchMode] = useState('all')
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [clientSearchQuery, setClientSearchQuery] = useState('')
@@ -162,8 +169,7 @@ export default function CaseManagement() {
     setErrors({})
     showToast('info', `Selected Case: ${cs.caseNumber || cs.caseNo || cs.id}`)
     if (openForm) {
-      setActiveView('form')
-      window.scrollTo({ top: 0, behavior: 'smooth' })
+      formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
     }
   }
 
@@ -202,8 +208,6 @@ export default function CaseManagement() {
         const saved = saveCase(payload)
         setSelectedCaseId(saved.id)
         showToast('success', `Case ${saved.caseNumber || saved.caseNo} registered successfully!`)
-        // Redirect to Data Show (table view) immediately
-        setActiveView('table')
         setSearchParams({})
       } catch (err) {
         showToast('error', err.message || 'Failed to save case.')
@@ -242,8 +246,6 @@ export default function CaseManagement() {
         }
         const updated = updateCase(selectedCaseId, payload)
         showToast('success', `Case ${updated.id} (${updated.caseNumber || updated.caseNo}) updated successfully!`)
-        // Redirect to Data Show (table view) immediately
-        setActiveView('table')
         setSearchParams({})
       } catch (err) {
         showToast('error', err.message || 'Failed to update case.')
@@ -552,22 +554,44 @@ export default function CaseManagement() {
     }
   }
 
-  // Filter cases for table search
-  const filteredCases = cases.filter((cs) => {
-    const q = search.toLowerCase()
-    return (
-      !q ||
-      String(cs.id || '').toLowerCase().includes(q) ||
-      String(cs.caseNumber || cs.caseNo || '').toLowerCase().includes(q) ||
-      String(cs.clientName || '').toLowerCase().includes(q) ||
-      String(cs.courtName || '').toLowerCase().includes(q) ||
-      String(cs.vsName || cs.versusName || '').toLowerCase().includes(q) ||
-      String(cs.underSection || cs.us || '').toLowerCase().includes(q) ||
-      String(cs.purpose || cs.caseFor || cs.for || '').toLowerCase().includes(q) ||
-      String(cs.rackNo || '').toLowerCase().includes(q) ||
-      String(cs.roomNo || '').toLowerCase().includes(q)
-    )
-  })
+  // Existing cases for the selected Registered Client in the form (for Case No. dropdown inside form)
+  const formClientPrevCases = useMemo(() => {
+    if (!formData.clientId) return []
+    const cid = String(formData.clientId).trim().toLowerCase()
+    return cases.filter((cs) => String(cs.clientId || '').trim().toLowerCase() === cid)
+  }, [cases, formData.clientId])
+
+  // Filter cases for table search (includes cs.clientId + searchMode)
+  const filteredCases = cases
+    .filter((cs) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return true
+      if (searchMode === 'clientId') {
+        return String(cs.clientId || '').toLowerCase() === q
+      }
+      if (searchMode === 'caseId') {
+        return String(cs.id || '').toLowerCase() === q
+      }
+      return (
+        String(cs.clientId || '').toLowerCase() === q ||
+        String(cs.id || '').toLowerCase().includes(q) ||
+        String(cs.caseNumber || cs.caseNo || '').toLowerCase().includes(q) ||
+        String(cs.clientName || '').toLowerCase().includes(q) ||
+        String(cs.courtName || '').toLowerCase().includes(q) ||
+        String(cs.vsName || cs.versusName || '').toLowerCase().includes(q) ||
+        String(cs.underSection || cs.us || '').toLowerCase().includes(q) ||
+        String(cs.purpose || cs.caseFor || cs.for || '').toLowerCase().includes(q) ||
+        String(cs.rackNo || '').toLowerCase().includes(q) ||
+        String(cs.roomNo || '').toLowerCase().includes(q)
+      )
+    })
+    .sort((a, b) => {
+      const q = search.trim().toLowerCase()
+      if (!q) return 0
+      const aExactClient = String(a.clientId || '').toLowerCase() === q ? 2 : (String(a.id || '').toLowerCase() === q ? 1 : 0)
+      const bExactClient = String(b.clientId || '').toLowerCase() === q ? 2 : (String(b.id || '').toLowerCase() === q ? 1 : 0)
+      return bExactClient - aExactClient
+    })
 
   const selectedCase = cases.find((c) => c.id === selectedCaseId)
 
@@ -589,532 +613,469 @@ export default function CaseManagement() {
             </div>
           )}
 
-          {/* Conditional Layout: Form View OR Table View */}
-          {activeView === 'form' ? (
-            <div style={{ maxWidth: '1180px', margin: '0 auto', width: '100%' }}>
-              {/* Sleek Form Header Strip */}
-              <div style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                marginBottom: '10px',
-                flexWrap: 'wrap',
-                gap: '8px'
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      setActiveView('table')
-                      setSearchParams({})
-                    }}
-                    style={{
-                      display: 'inline-flex',
-                      alignItems: 'center',
-                      gap: '6px',
-                      padding: '5px 12px',
-                      fontSize: '12px',
-                      fontWeight: '600',
-                      background: '#ffffff',
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '6px',
-                      cursor: 'pointer'
-                    }}
-                    title="Back to all cases list"
-                  >
-                    <ArrowLeft size={13} />
-                    <span>Back to Cases List</span>
-                  </button>
+          {/* Breadcrumb Navigation */}
+          <div className="crumbs">
+            <button className="crumbs-link" onClick={() => navigate('/dashboard')}>
+              <ArrowLeft size={13} />
+              <span>Dashboard</span>
+            </button>
+            <ChevronRight size={12} className="crumbs-sep" />
+            <span className="crumbs-muted">Case Operations</span>
+            <ChevronRight size={12} className="crumbs-sep" />
+            <b className="crumbs-active">Case Master Management</b>
+          </div>
 
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <span className="mgmt-icon-badge case-badge" style={{ width: '28px', height: '28px', borderRadius: '6px' }}>
-                      <Briefcase size={15} strokeWidth={2.2} />
-                    </span>
-                    <h1 style={{ fontSize: '16px', fontWeight: '800', color: '#0f172a', margin: 0 }}>
-                      {selectedCaseId ? `Edit Case (${selectedCaseId} — ${formData.caseNumber || ''})` : 'New Case Registration'}
-                    </h1>
-                    <span className={`status-badge ${selectedCaseId ? 'editing' : 'creating'}`} style={{ fontSize: '10px', padding: '2px 8px' }}>
-                      {selectedCaseId ? 'Editing Case' : 'Auto-Generated Case ID'}
-                    </span>
-                  </div>
+          {/* Header Bar */}
+          <div className="mgmt-header">
+            <div className="mgmt-header-left">
+              <span className="mgmt-icon-badge case-badge">
+                <Briefcase size={20} strokeWidth={2.2} />
+              </span>
+              <div>
+                <div className="mgmt-tag-row">
+                  <span className="tag-blue">Case Master Module</span>
+                  <span className="tag-muted">{cases.length} Registered Cases</span>
                 </div>
-
-                <button
-                  type="button"
-                  className="btn-secondary"
-                  onClick={() => {
-                    setActiveView('table')
-                    setSearchParams({})
-                  }}
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '6px',
-                    padding: '5px 12px',
-                    fontSize: '12px',
-                    background: '#f8fafc',
-                    border: '1px solid #cbd5e1',
-                    borderRadius: '6px'
-                  }}
-                >
-                  <Briefcase size={13} />
-                  <span>View All Cases ({cases.length})</span>
-                </button>
-              </div>
-
-              {/* Compact Single-Screen Form Card */}
-              <div className="mgmt-form-panel" ref={formPanelRef} style={{ width: '100%', borderRadius: '10px', boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
-                <form className="mgmt-form" onSubmit={(e) => e.preventDefault()} style={{ gap: '10px', padding: '16px 20px' }}>
-                  
-                  {/* Row 1: Case Number (req), Court Name (req), Hearing Stage/Purpose (req) */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr 1fr', gap: '12px' }}>
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Case Number <span className="req" style={{ color: '#ef4444' }}>*</span>
-                      </label>
-                      <div className="input-with-icon">
-                        <Hash size={13} className="input-ic" />
-                        <input
-                          ref={caseNoInputRef}
-                          type="text"
-                          name="caseNumber"
-                          placeholder="e.g. GR - 175/14 or CR/342/26"
-                          className={`form-input ${errors.caseNumber ? 'input-err' : ''}`}
-                          value={formData.caseNumber}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                      {errors.caseNumber && <span className="err-msg" style={{ fontSize: '10px' }}>{errors.caseNumber}</span>}
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Court Name <span className="req" style={{ color: '#ef4444' }}>*</span>
-                      </label>
-                      <div className="input-with-icon">
-                        <Building2 size={13} className="input-ic" />
-                        <input
-                          type="text"
-                          name="courtName"
-                          placeholder="e.g. III - JM, ACJM Contai"
-                          className={`form-input ${errors.courtName ? 'input-err' : ''}`}
-                          value={formData.courtName}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                      {errors.courtName && <span className="err-msg" style={{ fontSize: '10px' }}>{errors.courtName}</span>}
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Hearing Stage / Purpose <span className="req" style={{ color: '#ef4444' }}>*</span>
-                      </label>
-                      <div className="input-with-icon">
-                        <Gavel size={13} className="input-ic" />
-                        <input
-                          type="text"
-                          name="purpose"
-                          placeholder="e.g. Bail / Scrutiny"
-                          className="form-input"
-                          value={formData.purpose}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Row 2: Registered Client, Opposite Party (Versus), Under Section */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1.2fr 1fr', gap: '12px' }}>
-                    <div className="form-field" style={{ position: 'relative' }}>
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Registered Client {formData.clientId && <span style={{ marginLeft: '4px', color: '#2563eb', fontWeight: '700' }}>({formData.clientId})</span>}
-                      </label>
-                      <div className="input-with-icon" style={{ position: 'relative' }}>
-                        <User size={13} className="input-ic" />
-                        <input
-                          type="text"
-                          placeholder="Search Client ID or Name..."
-                          value={clientSearchQuery || (formData.clientId ? `${formData.clientId} — ${formData.clientName}` : formData.clientName)}
-                          onChange={(e) => {
-                            setClientSearchQuery(e.target.value)
-                            setShowClientDropdown(true)
-                          }}
-                          onFocus={() => setShowClientDropdown(true)}
-                          className="form-input"
-                          style={{ height: '34px', fontSize: '12px', paddingRight: (clientSearchQuery || formData.clientId) ? '24px' : '9px' }}
-                        />
-                        {(clientSearchQuery || formData.clientId) && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setFormData((prev) => ({ ...prev, clientId: '', clientName: '', phone: '' }))
-                              setClientSearchQuery('')
-                              setShowClientDropdown(false)
-                            }}
-                            style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', fontSize: '12px' }}
-                            title="Clear client selection"
-                          >✕</button>
-                        )}
-                      </div>
-                      {showClientDropdown && (
-                        <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 50, background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', boxShadow: '0 8px 16px rgba(0,0,0,0.12)', maxHeight: '160px', overflowY: 'auto', marginTop: '2px' }}>
-                          {clients.filter((c) => {
-                            const q = (clientSearchQuery || '').toLowerCase()
-                            return !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (c.phone && c.phone.includes(q))
-                          }).length === 0 ? (
-                            <div style={{ padding: '8px 12px', fontSize: '12px', color: '#94a3b8' }}>No matching clients found</div>
-                          ) : (
-                            clients.filter((c) => {
-                              const q = (clientSearchQuery || '').toLowerCase()
-                              return !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (c.phone && c.phone.includes(q))
-                            }).slice(0, 10).map((c) => (
-                              <div
-                                key={c.id}
-                                onClick={() => {
-                                  setFormData((prev) => ({ ...prev, clientId: c.id, clientName: c.name, phone: c.phone || '' }))
-                                  setClientSearchQuery(`${c.id} — ${c.name}`)
-                                  setShowClientDropdown(false)
-                                }}
-                                style={{ padding: '6px 10px', fontSize: '12px', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
-                              >
-                                <div style={{ fontWeight: '600', color: '#1e293b' }}>{c.name} <span style={{ color: '#2563eb', fontSize: '11px' }}>({c.id})</span></div>
-                                {c.phone && <div style={{ fontSize: '11px', color: '#64748b' }}>Ph: {c.phone}</div>}
-                              </div>
-                            ))
-                          )}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Opposite Party (Versus)
-                      </label>
-                      <div className="input-with-icon">
-                        <User size={13} className="input-ic" />
-                        <input
-                          type="text"
-                          name="vsName"
-                          placeholder="e.g. State of West Bengal / Bimal Roy"
-                          className="form-input"
-                          value={formData.vsName}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Under Section (U/S)
-                      </label>
-                      <div className="input-with-icon">
-                        <Scale size={13} className="input-ic" />
-                        <input
-                          type="text"
-                          name="underSection"
-                          placeholder="e.g. 302/34 IPC or 138 NI Act"
-                          className="form-input"
-                          value={formData.underSection}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Row 3: Next Hearing Date, Filing Date, Chamber Rack, Chamber Room */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr 1fr', gap: '12px' }}>
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Next Hearing Date <span className="req" style={{ color: '#ef4444' }}>*</span>
-                      </label>
-                      <input
-                        type="date"
-                        name="nextDate"
-                        className={`form-input ${errors.nextDate ? 'input-err' : ''}`}
-                        value={formData.nextDate}
-                        onChange={handleChange}
-                        style={{ height: '34px', fontSize: '12px' }}
-                      />
-                      {errors.nextDate && <span className="err-msg" style={{ fontSize: '10px' }}>{errors.nextDate}</span>}
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Case Filing Date
-                      </label>
-                      <input
-                        type="date"
-                        name="startDate"
-                        className="form-input"
-                        value={formData.startDate}
-                        onChange={handleChange}
-                        style={{ height: '34px', fontSize: '12px' }}
-                      />
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Chamber Rack No.
-                      </label>
-                      <input
-                        type="text"
-                        name="rackNo"
-                        placeholder="e.g. R-1"
-                        className="form-input"
-                        value={formData.rackNo}
-                        onChange={handleChange}
-                        style={{ height: '34px', fontSize: '12px' }}
-                      />
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Chamber Room No.
-                      </label>
-                      <input
-                        type="text"
-                        name="roomNo"
-                        placeholder="e.g. Rm-2"
-                        className="form-input"
-                        value={formData.roomNo}
-                        onChange={handleChange}
-                        style={{ height: '34px', fontSize: '12px' }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 4: Police Station & PS Case No., Client Phone, Brief Remarks/Notes */}
-                  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr 1.8fr', gap: '12px' }}>
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Police Station &amp; PS Case No.
-                      </label>
-                      <div className="input-with-icon">
-                        <MapPin size={13} className="input-ic" />
-                        <input
-                          type="text"
-                          name="psCaseNumber"
-                          placeholder="e.g. CONTAI PS - 42/14"
-                          className="form-input"
-                          value={formData.psCaseNumber}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Client Mobile Phone
-                      </label>
-                      <div className="input-with-icon">
-                        <Phone size={13} className="input-ic" />
-                        <input
-                          type="tel"
-                          name="phone"
-                          placeholder="e.g. 9876543210"
-                          className="form-input"
-                          value={formData.phone}
-                          onChange={handleChange}
-                          style={{ height: '34px', fontSize: '12px' }}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="form-field">
-                      <label className="field-lbl" style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '11.5px', fontWeight: '600', color: '#334155', marginBottom: '3px' }}>
-                        Brief Case Notes / Remarks
-                      </label>
-                      <input
-                        type="text"
-                        name="notes"
-                        placeholder="Add brief notes or remarks..."
-                        className="form-input"
-                        value={formData.notes}
-                        onChange={handleChange}
-                        style={{ height: '34px', fontSize: '12px' }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Row 5: Action Buttons */}
-                  <div
-                    className="form-actions"
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: '10px',
-                      paddingTop: '10px',
-                      borderTop: '1px solid #f1f5f9',
-                      marginTop: '4px'
-                    }}
-                  >
-                    {!selectedCaseId ? (
-                      <button
-                        type="button"
-                        className="act-btn btn-save"
-                        onClick={handleSave}
-                        disabled={loading}
-                        title="Save case and view registered cases table"
-                        style={{
-                          flex: 1, height: '38px', display: 'flex', alignItems: 'center',
-                          justifyContent: 'center', gap: '8px', fontWeight: '700', fontSize: '13px',
-                          background: '#2563eb', color: '#ffffff', borderRadius: '6px'
-                        }}
-                      >
-                        <Save size={15} />
-                        <span>SAVE &amp; VIEW REGISTERED CASES</span>
-                      </button>
-                    ) : (
-                      <button
-                        type="button"
-                        className="act-btn btn-save"
-                        onClick={handleUpdate}
-                        disabled={loading}
-                        title="Update case and view registered cases table"
-                        style={{
-                          flex: 1, height: '38px', display: 'flex', alignItems: 'center',
-                          justifyContent: 'center', gap: '8px', fontWeight: '700', fontSize: '13px',
-                          background: '#059669', color: '#ffffff', borderColor: '#047857', borderRadius: '6px'
-                        }}
-                      >
-                        <Save size={15} />
-                        <span>UPDATE &amp; VIEW CASES</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      className="act-btn btn-clear"
-                      onClick={handleClear}
-                      title="Clear form fields"
-                      style={{ height: '38px', padding: '0 16px', display: 'flex', alignItems: 'center', gap: '6px', borderRadius: '6px' }}
-                    >
-                      <XCircle size={15} />
-                      <span>Clear</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      className="act-btn"
-                      onClick={() => {
-                        setActiveView('table')
-                        setSearchParams({})
-                      }}
-                      title="Cancel and view registered cases table"
-                      style={{
-                        height: '38px', padding: '0 16px', display: 'flex', alignItems: 'center', gap: '6px',
-                        background: '#f8fafc', color: '#475569', borderColor: '#cbd5e1', borderRadius: '6px'
-                      }}
-                    >
-                      <ArrowLeft size={15} />
-                      <span>Cancel / View List</span>
-                    </button>
-
-                    {selectedCaseId && (
-                      <button
-                        type="button"
-                        className="act-btn"
-                        onClick={() => promptDeleteCase(selectedCase)}
-                        disabled={loading}
-                        title="Delete case"
-                        style={{
-                          height: '38px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '5px',
-                          background: '#fee2e2', color: '#dc2626', borderColor: '#fca5a5', borderRadius: '6px'
-                        }}
-                      >
-                        <Trash2 size={15} />
-                        <span>Delete</span>
-                      </button>
-                    )}
-
-                    {selectedCaseId && (
-                      <button
-                        type="button"
-                        className="act-btn btn-print"
-                        onClick={handlePrint}
-                        title="Print case docket"
-                        style={{ height: '38px', padding: '0 14px', display: 'flex', alignItems: 'center', gap: '5px', borderRadius: '6px' }}
-                      >
-                        <Printer size={15} />
-                        <span>Print</span>
-                      </button>
-                    )}
-                  </div>
-                </form>
+                <h1 className="mgmt-title">Case Master Management</h1>
+                <p className="mgmt-desc">Register court cases, track hearing dates, police stations &amp; manage bulk imports</p>
               </div>
             </div>
-          ) : (
-            <div style={{ width: '100%' }}>
-              {/* Breadcrumb Navigation */}
-              <div className="crumbs">
-                <button className="crumbs-link" onClick={() => navigate('/dashboard')}>
-                  <ArrowLeft size={13} />
-                  <span>Dashboard</span>
-                </button>
-                <ChevronRight size={12} className="crumbs-sep" />
-                <span className="crumbs-muted">Case Operations</span>
-                <ChevronRight size={12} className="crumbs-sep" />
-                <b className="crumbs-active">Case Master Management</b>
+
+            {/* Header Actions: Dashboard, Export, Import, and New Case Registration */}
+            <div className="mgmt-header-actions">
+              <button className="btn-secondary" onClick={() => navigate('/dashboard')} title="Back to dashboard">
+                <ArrowLeft size={14} />
+                <span>Dashboard</span>
+              </button>
+
+              <button className="btn-secondary btn-export" onClick={handleExportPDF} title="Export cases table to PDF">
+                <Download size={14} />
+                <span>Export</span>
+              </button>
+
+              <button className="btn-secondary btn-import" onClick={() => setShowImportModal(true)} title="Bulk import cases from CSV/Excel">
+                <Upload size={14} />
+                <span>Import Cases</span>
+              </button>
+
+              <button
+                className="btn-primary"
+                onClick={() => {
+                  handleClear()
+                  setSearchParams({ action: 'new' })
+                  formPanelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                  setTimeout(() => {
+                    caseNoInputRef.current?.focus()
+                  }, 50)
+                }}
+                title="Clear form for new case registration"
+              >
+                <FolderPlus size={14} />
+                <span>+ New Case</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Side-by-Side Split Layout (Left Form + Right Table, matching Client Master) */}
+          <div className="mgmt-two-panel">
+            {/* LEFT PANEL: Case Registration / Edit Form */}
+            <div className="mgmt-form-panel" ref={formPanelRef}>
+              <div className="panel-card-head">
+                <div className="pch-title">
+                  <span className="pch-dot pch-blue" />
+                  <h3>{selectedCaseId ? `Edit Case (ID: ${selectedCaseId})` : 'New Case Registration Form'}</h3>
+                </div>
+                <span className={`status-badge ${selectedCaseId ? 'editing' : 'creating'}`}>
+                  {selectedCaseId ? 'Editing Case' : 'New Registration'}
+                </span>
               </div>
 
-              {/* Header Bar */}
-              <div className="mgmt-header">
-                <div className="mgmt-header-left">
-                  <span className="mgmt-icon-badge case-badge">
-                    <Briefcase size={20} strokeWidth={2.2} />
-                  </span>
-                  <div>
-                    <div className="mgmt-tag-row">
-                      <span className="tag-blue">Case Master Module</span>
-                      <span className="tag-muted">{cases.length} Registered Cases</span>
+              <form className="mgmt-form" onSubmit={(e) => e.preventDefault()}>
+                {/* Contract No. (Read-only Case ID) */}
+                <div className="form-field">
+                  <label className="field-lbl">Contract No.</label>
+                  <input
+                    type="text"
+                    readOnly
+                    value={selectedCaseId || nextContractNo}
+                    className="form-input readonly-input"
+                    style={{ height: '34px', fontSize: '12.5px', fontWeight: '800', color: '#5b21b6', background: '#f5f3ff', borderColor: '#ddd6fe' }}
+                    title="Auto-generated Contract No. (Case ID)"
+                  />
+                </div>
+
+                {/* Registered Client Searchable Dropdown */}
+                <div className="form-field" style={{ position: 'relative' }}>
+                  <label className="field-lbl">
+                    Registered Client {formData.clientId && <span style={{ marginLeft: '4px', color: '#2563eb', fontWeight: '700' }}>(ID: {formData.clientId})</span>}
+                  </label>
+                  <div className="input-with-icon" style={{ position: 'relative' }}>
+                    <User size={13} className="input-ic" />
+                    <input
+                      type="text"
+                      placeholder="Search Client ID or Name..."
+                      value={clientSearchQuery || (formData.clientId ? `${formData.clientId} — ${formData.clientName}` : formData.clientName)}
+                      onChange={(e) => {
+                        setClientSearchQuery(e.target.value)
+                        setShowClientDropdown(true)
+                      }}
+                      onFocus={() => setShowClientDropdown(true)}
+                      className="form-input"
+                      style={{ height: '34px', fontSize: '12px', paddingRight: (clientSearchQuery || formData.clientId) ? '24px' : '9px' }}
+                    />
+                    {(clientSearchQuery || formData.clientId) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setFormData((prev) => ({ ...prev, clientId: '', clientName: '', phone: '' }))
+                          setClientSearchQuery('')
+                          setShowClientDropdown(false)
+                        }}
+                        style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#94a3b8', fontSize: '12px' }}
+                        title="Clear client selection"
+                      >✕</button>
+                    )}
+                  </div>
+                  {showClientDropdown && (
+                    <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 50, background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '6px', boxShadow: '0 8px 16px rgba(0,0,0,0.12)', maxHeight: '160px', overflowY: 'auto', marginTop: '2px' }}>
+                      {clients.filter((c) => {
+                        const q = (clientSearchQuery || '').toLowerCase()
+                        return !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (c.phone && c.phone.includes(q))
+                      }).length === 0 ? (
+                        <div style={{ padding: '8px 12px', fontSize: '12px', color: '#94a3b8' }}>No matching clients found</div>
+                      ) : (
+                        clients.filter((c) => {
+                          const q = (clientSearchQuery || '').toLowerCase()
+                          return !q || c.id.toLowerCase().includes(q) || c.name.toLowerCase().includes(q) || (c.phone && c.phone.includes(q))
+                        }).slice(0, 10).map((c) => (
+                          <div
+                            key={c.id}
+                            onClick={() => {
+                              setFormData((prev) => ({ ...prev, clientId: c.id, clientName: c.name, phone: c.phone || '' }))
+                              setClientSearchQuery(`${c.id} — ${c.name}`)
+                              setShowClientDropdown(false)
+                            }}
+                            style={{ padding: '6px 10px', fontSize: '12px', cursor: 'pointer', borderBottom: '1px solid #f1f5f9' }}
+                          >
+                            <div style={{ fontWeight: '600', color: '#1e293b' }}>{c.name} <span style={{ color: '#2563eb', fontSize: '11px' }}>({c.id})</span></div>
+                            {c.phone && <div style={{ fontSize: '11px', color: '#64748b' }}>Ph: {c.phone}</div>}
+                          </div>
+                        ))
+                      )}
                     </div>
-                    <h1 className="mgmt-title">Case Master Management</h1>
-                    <p className="mgmt-desc">Register court cases, track hearing dates, police stations &amp; manage bulk imports</p>
+                  )}
+                </div>
+
+                {/* Case Number + Previous Case No. Dropdown */}
+                <div className="form-field">
+                  <label className="field-lbl">
+                    Case Number <span className="req">*</span>
+                  </label>
+                  <div className="input-with-icon">
+                    <Hash size={13} className="input-ic" />
+                    <input
+                      ref={caseNoInputRef}
+                      type="text"
+                      name="caseNumber"
+                      placeholder="e.g. GR - 175/14 or CR/342/26"
+                      className={`form-input ${errors.caseNumber ? 'input-err' : ''}`}
+                      value={formData.caseNumber}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                  </div>
+                  {errors.caseNumber && <span className="err-msg">{errors.caseNumber}</span>}
+                  {formClientPrevCases.length > 0 && (
+                    <div style={{ marginTop: '6px' }}>
+                      <label className="field-lbl" style={{ fontSize: '11px', color: '#1e40af', fontWeight: '700' }}>
+                        Client&apos;s Existing Case No. ({formClientPrevCases.length})
+                      </label>
+                      <div style={{ position: 'relative' }}>
+                        <select
+                          value={selectedCaseId || ''}
+                          onChange={(e) => {
+                            const picked = formClientPrevCases.find((c) => String(c.id) === String(e.target.value))
+                            if (picked) handleSelectCase(picked)
+                          }}
+                          className="form-input form-select"
+                          style={{
+                            height: '32px',
+                            fontSize: '12px',
+                            padding: '0 28px 0 9px',
+                            backgroundColor: '#eff6ff',
+                            backgroundImage: 'none',
+                            color: '#1e40af',
+                            borderColor: '#93c5fd',
+                            fontWeight: '600',
+                            appearance: 'none',
+                          }}
+                          title="Select any existing Case No. of this client"
+                        >
+                          <option value="">-- Select Case No. of this Client ({formClientPrevCases.length}) --</option>
+                          {formClientPrevCases.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.caseNumber || c.caseNo || `Case #${c.id}`}{c.courtName ? ` · ${c.courtName}` : ''} (Contract: {c.id})
+                            </option>
+                          ))}
+                        </select>
+                        <ChevronDown
+                          size={14}
+                          style={{ position: 'absolute', right: '9px', top: '50%', transform: 'translateY(-50%)', pointerEvents: 'none', color: '#1e40af' }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Court Name & Hearing Stage */}
+                <div className="form-row-2">
+                  <div className="form-field">
+                    <label className="field-lbl">
+                      Court Name <span className="req">*</span>
+                    </label>
+                    <div className="input-with-icon">
+                      <Building2 size={13} className="input-ic" />
+                      <input
+                        type="text"
+                        name="courtName"
+                        placeholder="e.g. ACJM Contai"
+                        className={`form-input ${errors.courtName ? 'input-err' : ''}`}
+                        value={formData.courtName}
+                        onChange={handleChange}
+                        style={{ height: '34px', fontSize: '12px' }}
+                      />
+                    </div>
+                    {errors.courtName && <span className="err-msg">{errors.courtName}</span>}
+                  </div>
+
+                  <div className="form-field">
+                    <label className="field-lbl">
+                      Hearing Stage / Purpose <span className="req">*</span>
+                    </label>
+                    <div className="input-with-icon">
+                      <Gavel size={13} className="input-ic" />
+                      <input
+                        type="text"
+                        name="purpose"
+                        placeholder="e.g. Bail / Scrutiny"
+                        className="form-input"
+                        value={formData.purpose}
+                        onChange={handleChange}
+                        style={{ height: '34px', fontSize: '12px' }}
+                      />
+                    </div>
                   </div>
                 </div>
 
-                {/* Header Actions: Dashboard, Export, Import, and New Case Registration */}
-                <div className="mgmt-header-actions">
-                  <button className="btn-secondary" onClick={() => navigate('/dashboard')} title="Back to dashboard">
-                    <ArrowLeft size={14} />
-                    <span>Dashboard</span>
-                  </button>
+                {/* Opposite Party & Under Section */}
+                <div className="form-row-2">
+                  <div className="form-field">
+                    <label className="field-lbl">Opposite Party (Versus)</label>
+                    <div className="input-with-icon">
+                      <User size={13} className="input-ic" />
+                      <input
+                        type="text"
+                        name="vsName"
+                        placeholder="e.g. State of WB"
+                        className="form-input"
+                        value={formData.vsName}
+                        onChange={handleChange}
+                        style={{ height: '34px', fontSize: '12px' }}
+                      />
+                    </div>
+                  </div>
 
-                  <button className="btn-secondary btn-export" onClick={handleExportPDF} title="Export cases table to PDF">
-                    <Download size={14} />
-                    <span>Export</span>
-                  </button>
+                  <div className="form-field">
+                    <label className="field-lbl">Under Section (U/S)</label>
+                    <div className="input-with-icon">
+                      <Scale size={13} className="input-ic" />
+                      <input
+                        type="text"
+                        name="underSection"
+                        placeholder="e.g. 302/34 IPC"
+                        className="form-input"
+                        value={formData.underSection}
+                        onChange={handleChange}
+                        style={{ height: '34px', fontSize: '12px' }}
+                      />
+                    </div>
+                  </div>
+                </div>
 
-                  <button className="btn-secondary btn-import" onClick={() => setShowImportModal(true)} title="Bulk import cases from CSV/Excel">
-                    <Upload size={14} />
-                    <span>Import Cases</span>
-                  </button>
+                {/* Next Hearing Date & Case Filing Date */}
+                <div className="form-row-2">
+                  <div className="form-field">
+                    <label className="field-lbl">
+                      Next Hearing Date <span className="req">*</span>
+                    </label>
+                    <input
+                      type="date"
+                      name="nextDate"
+                      className={`form-input ${errors.nextDate ? 'input-err' : ''}`}
+                      value={formData.nextDate}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                    {errors.nextDate && <span className="err-msg">{errors.nextDate}</span>}
+                  </div>
+
+                  <div className="form-field">
+                    <label className="field-lbl">Case Filing Date</label>
+                    <input
+                      type="date"
+                      name="startDate"
+                      className="form-input"
+                      value={formData.startDate}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                  </div>
+                </div>
+
+                {/* Chamber Rack No. & Chamber Room No. */}
+                <div className="form-row-2">
+                  <div className="form-field">
+                    <label className="field-lbl">Chamber Rack No.</label>
+                    <input
+                      type="text"
+                      name="rackNo"
+                      placeholder="e.g. R-1"
+                      className="form-input"
+                      value={formData.rackNo}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label className="field-lbl">Chamber Room No.</label>
+                    <input
+                      type="text"
+                      name="roomNo"
+                      placeholder="e.g. Rm-2"
+                      className="form-input"
+                      value={formData.roomNo}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                  </div>
+                </div>
+
+                {/* Police Station & Client Phone */}
+                <div className="form-row-2">
+                  <div className="form-field">
+                    <label className="field-lbl">PS &amp; PS Case No.</label>
+                    <div className="input-with-icon">
+                      <MapPin size={13} className="input-ic" />
+                      <input
+                        type="text"
+                        name="psCaseNumber"
+                        placeholder="e.g. CONTAI PS - 42/14"
+                        className="form-input"
+                        value={formData.psCaseNumber}
+                        onChange={handleChange}
+                        style={{ height: '34px', fontSize: '12px' }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-field">
+                    <label className="field-lbl">Client Mobile Phone</label>
+                    <div className="input-with-icon">
+                      <Phone size={13} className="input-ic" />
+                      <input
+                        type="tel"
+                        name="phone"
+                        placeholder="e.g. 9876543210"
+                        className="form-input"
+                        value={formData.phone}
+                        onChange={handleChange}
+                        style={{ height: '34px', fontSize: '12px' }}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Brief Case Notes / Remarks */}
+                <div className="form-field">
+                  <label className="field-lbl">Brief Case Notes / Remarks</label>
+                  <input
+                    type="text"
+                    name="notes"
+                    placeholder="Add brief notes or remarks..."
+                    className="form-input"
+                    value={formData.notes}
+                    onChange={handleChange}
+                    style={{ height: '34px', fontSize: '12px' }}
+                  />
+                </div>
+
+                {/* Action Buttons */}
+                <div className="mgmt-btn-bar" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '4px' }}>
+                  {!selectedCaseId ? (
+                    <button
+                      type="button"
+                      className="act-btn btn-save"
+                      onClick={handleSave}
+                      disabled={loading}
+                      style={{ flex: 1, height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    >
+                      <Save size={14} />
+                      <span>SAVE CASE</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="act-btn btn-save"
+                      onClick={handleUpdate}
+                      disabled={loading}
+                      style={{ flex: 1, height: '36px', background: '#059669', borderColor: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    >
+                      <Save size={14} />
+                      <span>UPDATE CASE</span>
+                    </button>
+                  )}
+
+                  {selectedCaseId && (
+                    <button
+                      type="button"
+                      className="act-btn btn-delete"
+                      onClick={() => promptDeleteCase(selectedCase)}
+                      disabled={loading}
+                      title="Delete Case"
+                      style={{ width: '38px', height: '36px', padding: 0, flexShrink: 0 }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+
+                  {selectedCaseId && (
+                    <button
+                      type="button"
+                      className="act-btn btn-print"
+                      onClick={handlePrint}
+                      title="Print Case Docket"
+                      style={{ width: '38px', height: '36px', padding: 0, flexShrink: 0 }}
+                    >
+                      <Printer size={15} />
+                    </button>
+                  )}
 
                   <button
-                    className="btn-primary"
-                    onClick={() => {
-                      handleClear()
-                      setActiveView('form')
-                      setSearchParams({ action: 'new' })
-                      setTimeout(() => {
-                        caseNoInputRef.current?.focus()
-                      }, 50)
-                    }}
-                    title="Open new case registration form"
+                    type="button"
+                    className="act-btn btn-clear"
+                    onClick={handleClear}
+                    title="Clear Form"
+                    style={{ width: '38px', height: '36px', padding: 0, flexShrink: 0 }}
                   >
-                    <FolderPlus size={14} />
-                    <span>+ New Case</span>
+                    <XCircle size={15} />
                   </button>
                 </div>
-              </div>
-          <div className="mgmt-table-panel" style={{ width: '100%', borderRadius: '12px' }}>
+              </form>
+            </div>
+
+            {/* RIGHT PANEL: Hearing Cause List & Case Registry */}
+            <div className="mgmt-table-panel" style={{ borderRadius: '12px' }}>
               <div className="panel-card-head">
                 <div className="pch-title">
                   <span className="pch-dot pch-violet" />
@@ -1123,24 +1084,56 @@ export default function CaseManagement() {
                 <span className="panel-count">{filteredCases.length} of {cases.length} Records</span>
               </div>
 
-              {/* Search Bar */}
-              <div className="table-search-bar">
-                <Search size={14} className="search-ic" />
-                <input
-                  type="text"
-                  placeholder="Search by case no, client name, court, versus, U/S, purpose, rack..."
-                  value={search}
+              {/* Search Bar + Client ID / Case ID Filter */}
+              <div className="table-search-bar" style={{ gap: '8px', alignItems: 'center' }}>
+                <select
+                  value={searchMode}
                   onChange={(e) => {
-                    setSearch(e.target.value)
+                    setSearchMode(e.target.value)
                     setCurrentPage(1)
                   }}
-                  className="table-search-input"
-                />
-                {search && (
-                  <button className="clear-search-btn" onClick={() => { setSearch(''); setCurrentPage(1); }}>
-                    ×
-                  </button>
-                )}
+                  className="form-input form-select"
+                  style={{ height: '34px', width: '120px', padding: '0 24px 0 10px', fontSize: '12px', fontWeight: '600', flexShrink: 0 }}
+                  title="Search By"
+                >
+                  <option value="all">All Fields</option>
+                  <option value="clientId">Client ID</option>
+                  <option value="caseId">Contract No.</option>
+                </select>
+
+                <div style={{ position: 'relative', flex: 1, minWidth: '210px', display: 'flex', alignItems: 'center' }}>
+                  <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }} />
+                  <input
+                    type="text"
+                    placeholder={
+                      searchMode === 'clientId'
+                        ? 'Enter exact Client ID (e.g. 105) to view all cases...'
+                        : searchMode === 'caseId'
+                          ? 'Enter exact Contract No....'
+                          : 'Search by client ID, contract no, case no, client name, court, versus...'
+                    }
+                    value={search}
+                    onChange={(e) => {
+                      setSearch(e.target.value)
+                      setCurrentPage(1)
+                    }}
+                    className="form-input"
+                    style={{ height: '34px', paddingLeft: '32px', paddingRight: search ? '28px' : '10px', fontSize: '12.5px', width: '100%' }}
+                  />
+                  {search && (
+                    <button
+                      type="button"
+                      className="clear-search-btn"
+                      onClick={() => {
+                        setSearch('')
+                        setCurrentPage(1)
+                      }}
+                      style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)' }}
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
 
               {/* Case Table */}
@@ -1148,7 +1141,7 @@ export default function CaseManagement() {
                 <table className="mgmt-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '80px' }}>CASE ID</th>
+                      <th style={{ width: '85px' }}>CONTRACT</th>
                       <th>CASE NUMBER &amp; COURT</th>
                       <th>CLIENT NAME</th>
                       <th>VERSUS &amp; U/S</th>
@@ -1187,7 +1180,14 @@ export default function CaseManagement() {
                             </td>
                             <td>
                               <div style={{ fontWeight: '600' }}>{cs.clientName || 'Unassigned'}</div>
-                              {cs.phone && <div style={{ fontSize: '11px', color: '#64748b' }}>{cs.phone}</div>}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
+                                {cs.clientId && (
+                                  <span style={{ fontSize: '10.5px', fontWeight: '700', background: '#eff6ff', color: '#1d4ed8', padding: '1px 6px', borderRadius: '4px', border: '1px solid #bfdbfe' }}>
+                                    Client ID: {cs.clientId}
+                                  </span>
+                                )}
+                                {cs.phone && <span style={{ fontSize: '11px', color: '#64748b' }}>{cs.phone}</span>}
+                              </div>
                             </td>
                             <td>
                               <div style={{ fontSize: '12px', color: '#1e293b' }}>{cs.vsName || cs.versusName || '—'}</div>
@@ -1263,7 +1263,6 @@ export default function CaseManagement() {
               />
             </div>
           </div>
-        )}
 
           {/* ================= BULK IMPORT MODAL ================= */}
           {showImportModal && (
@@ -1421,7 +1420,7 @@ export default function CaseManagement() {
                       Case Docket — {viewModalCase.caseNumber || viewModalCase.caseNo}
                     </h3>
                     <div style={{ color: '#64748b', fontSize: '12px', marginTop: '3px' }}>
-                      Case ID: {viewModalCase.id} · Client: {viewModalCase.clientName || 'Unassigned'}
+                      Contract No.: {viewModalCase.id} · Client: {viewModalCase.clientName || 'Unassigned'}
                     </div>
                   </div>
                   <button

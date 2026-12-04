@@ -55,6 +55,7 @@ export default function TvDisplayScreen() {
   const conferenceListRef = useRef(null)
   const hoveredListRef = useRef({ emergency: false, conference: false })
   const isNoticeSpeakingRef = useRef(false)
+  const deferredClientCallsRef = useRef([])
   const lastNoticeSpokenRef = useRef({ key: '', ts: 0 })
   const successfulCasesRef = useRef(0)
   const idleStepRef = useRef(0)
@@ -105,12 +106,15 @@ export default function TvDisplayScreen() {
 
     lastAnnouncedRef.current = { id: calledItem.id, ts: nowTs }
 
-    // Cancel any active notice voice-over so client consultation call takes immediate priority
-    if (isNoticeSpeakingRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      try {
-        window.speechSynthesis.cancel()
-      } catch {}
-      isNoticeSpeakingRef.current = false
+    // Do NOT cut off an in-progress Notice/Advocate voice-over; queue client call to play right after it finishes
+    if (isNoticeSpeakingRef.current) {
+      const alreadyQueued = deferredClientCallsRef.current.some(
+        (c) => String(c.calledItem.id) === String(calledItem.id)
+      )
+      if (!alreadyQueued) {
+        deferredClientCallsRef.current.push({ calledItem, fullList, force })
+      }
+      return
     }
 
     voiceQueue.enqueueCall({
@@ -470,14 +474,25 @@ export default function TvDisplayScreen() {
         utter.rate = 0.9
         utter.pitch = 1.0
 
+        let stepDone = false
+        let stepSafetyTimer = null
         const next = () => {
-          if (cancelled || !isNoticeSpeakingRef.current) return
+          if (stepDone) return
+          stepDone = true
+          if (stepSafetyTimer) clearTimeout(stepSafetyTimer)
+          if (cancelled) return
+          if (!isNoticeSpeakingRef.current) {
+            // Interrupted by a client consultation call: resume idle loop after client call finishes
+            scheduleNext(5000)
+            return
+          }
           if (rest.length > 0) {
             speakUtterancesSequentially(rest, onAllDone)
           } else {
             onAllDone()
           }
         }
+        stepSafetyTimer = setTimeout(next, Math.max(10000, first.text.length * 150))
         utter.onend = next
         utter.onerror = next
         window.speechSynthesis.speak(utter)
@@ -509,19 +524,14 @@ export default function TvDisplayScreen() {
         }
       } else {
         const liveCases = successfulCasesRef.current || 0
-        const activeLangs = selectedLangsRef.current || []
-        if (activeLangs.includes('hi-IN')) {
-          items.push({
-            lang: 'hi-IN',
-            text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
-          })
-        }
-        if (activeLangs.includes('en-IN') || items.length === 0) {
-          items.push({
-            lang: 'en-IN',
-            text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
-          })
-        }
+        items.push({
+          lang: 'hi-IN',
+          text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
+        })
+        items.push({
+          lang: 'en-IN',
+          text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
+        })
       }
 
       if (items.length === 0) {
@@ -532,6 +542,12 @@ export default function TvDisplayScreen() {
       isNoticeSpeakingRef.current = true
       speakUtterancesSequentially(items, () => {
         isNoticeSpeakingRef.current = false
+        if (deferredClientCallsRef.current.length > 0) {
+          const nextCalls = deferredClientCallsRef.current.splice(0)
+          nextCalls.forEach((c) => {
+            announceClientCall(c.calledItem, c.fullList, { force: true })
+          })
+        }
         scheduleNext(5000)
       })
     }
@@ -541,7 +557,7 @@ export default function TvDisplayScreen() {
       cancelled = true
       if (repeatTimer) clearTimeout(repeatTimer)
     }
-  }, [currentAnn.headline, currentAnn.text])
+  }, [currentAnn.headline, currentAnn.text, announceClientCall])
 
   useEffect(() => {
     if (sortedAnnouncements.length <= 1) return
@@ -551,10 +567,14 @@ export default function TvDisplayScreen() {
     return () => clearTimeout(timer)
   }, [annIndex, sortedAnnouncements.length, currentDuration])
 
-  // Active clients: status is 'Waiting' or 'In Consultation'
-  const activeWaiting = waitingList.filter(
-    (w) => w.status === 'Waiting' || w.status === 'In Consultation'
-  )
+  // Active clients: status is 'Waiting' or 'In Consultation' (strict FIFO ID ASC order matching Waiting List & MySQL)
+  const activeWaiting = [...waitingList]
+    .sort((a, b) => {
+      const na = parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0
+      const nb = parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0
+      return na - nb
+    })
+    .filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
 
   const emergencyList = activeWaiting.filter((w) => w.consultancyType === 'Emergency')
   const conferenceList = activeWaiting.filter((w) => w.consultancyType !== 'Emergency')
@@ -575,6 +595,30 @@ export default function TvDisplayScreen() {
 
   return (
     <div className="tv-root">
+      {/* Full-Screen Responsive Advocate Logo Watermark */}
+      <div className="tv-watermark-layer" aria-hidden="true">
+        <div className="tv-watermark-seal">
+          <svg viewBox="0 0 200 200" className="tv-watermark-svg" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="100" cy="100" r="94" stroke="currentColor" strokeWidth="2.5" strokeDasharray="6 4" />
+            <circle cx="100" cy="100" r="84" stroke="currentColor" strokeWidth="1.5" />
+            {/* Scales of Justice Emblem */}
+            <line x1="100" y1="36" x2="100" y2="128" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            <line x1="66" y1="54" x2="134" y2="54" stroke="currentColor" strokeWidth="4" strokeLinecap="round" />
+            <path d="M66 54 L50 88 H82 Z" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
+            <path d="M134 54 L118 88 H150 Z" stroke="currentColor" strokeWidth="2.6" strokeLinejoin="round" />
+            <path d="M50 88 Q66 102 82 88" stroke="currentColor" strokeWidth="2.8" fill="none" />
+            <path d="M118 88 Q134 102 150 88" stroke="currentColor" strokeWidth="2.8" fill="none" />
+            <rect x="78" y="128" width="44" height="7" rx="3" fill="currentColor" />
+            <text x="100" y="154" textAnchor="middle" fill="currentColor" fontSize="13" fontWeight="900" letterSpacing="2.5">
+              ADVOCATE
+            </text>
+            <text x="100" y="169" textAnchor="middle" fill="currentColor" fontSize="8.5" fontWeight="700" letterSpacing="1.6">
+              ANUPAM MAITY
+            </text>
+          </svg>
+        </div>
+      </div>
+
       {/* Top Header */}
       <header className="tv-header">
         <div className="tv-brand-row">
