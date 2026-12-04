@@ -5,12 +5,52 @@ import {
   Search, AlertTriangle, UploadCloud, BellRing, Scale, FileSpreadsheet, Tv
 } from 'lucide-react'
 
-// Advocate / office info (header bar)
-export const OFFICE = {
+// Advocate / office info (hydrated from saved profile so all pages & printouts stay in sync)
+export const DEFAULT_OFFICE = {
   name: 'ANUPAM MAITY (ADVOCATE)',
   address: 'Talgachhari, PS-Ramnagar, Medinipur East, PIN-721441',
   phone: '9832104512',
   chamber: 'Contai Court Chambers & Ramnagar Office',
+}
+
+const OFFICE_STORAGE_KEY = 'legalcase_office_profile'
+
+function loadSavedOffice() {
+  try {
+    const raw = localStorage.getItem(OFFICE_STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      return {
+        name: parsed.name || DEFAULT_OFFICE.name,
+        address: parsed.address || DEFAULT_OFFICE.address,
+        phone: parsed.phone || DEFAULT_OFFICE.phone,
+        chamber: parsed.chamber ?? DEFAULT_OFFICE.chamber,
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return { ...DEFAULT_OFFICE }
+}
+
+export const OFFICE = loadSavedOffice()
+
+export function setOfficeProfile(next) {
+  if (!next) return { ...OFFICE }
+  OFFICE.name = next.name || DEFAULT_OFFICE.name
+  OFFICE.address = next.address || DEFAULT_OFFICE.address
+  OFFICE.phone = next.phone || DEFAULT_OFFICE.phone
+  OFFICE.chamber = next.chamber ?? DEFAULT_OFFICE.chamber
+  const snapshot = { ...OFFICE }
+  try {
+    localStorage.setItem(OFFICE_STORAGE_KEY, JSON.stringify(snapshot))
+  } catch {
+    // ignore
+  }
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('legalcase_office_updated', { detail: snapshot }))
+  }
+  return snapshot
 }
 
 // Dashboard summary cards with refined subtle executive color palette

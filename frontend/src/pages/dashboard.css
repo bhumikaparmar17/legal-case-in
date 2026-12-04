@@ -66,7 +66,7 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  padding: 12px 10px 16px;
+  padding: 8px 10px 16px;
   background: #ffffff;
   border-right: 1.5px solid #e2e8f0;
   z-index: 25;
@@ -76,8 +76,30 @@
 
 .rail.collapsed {
   width: 58px;
-  padding: 12px 6px 16px;
+  padding: 8px 6px 16px;
   align-items: center;
+}
+
+.rail-first-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+}
+
+.rail-first-row .rail-btn {
+  flex: 1;
+  min-width: 0;
+}
+
+.rail.collapsed .rail-first-row {
+  flex-direction: column-reverse;
+  align-items: center;
+  gap: 6px;
+}
+
+.rail.collapsed .rail-first-row .rail-btn {
+  flex: none;
 }
 
 .rail-top {
@@ -90,7 +112,7 @@
 .rail-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   padding: 0 4px 10px;
   border-bottom: 1px solid #f1f5f9;
   margin-bottom: 4px;

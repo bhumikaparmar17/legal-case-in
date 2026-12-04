@@ -1,25 +1,52 @@
-/* ============ LegalCase Login — Modern Legal SaaS ============ */
+/* ============ LegalCase Login — Compact Modal Over Blurred Landing Page ============ */
 .login-page {
+  position: relative;
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  min-height: 560px;
-  display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
-  background: #f6f8fb;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: #070b14;
   color: #0f172a;
   overflow: hidden;
+}
+
+.login-bg-landing {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
+  filter: blur(8px) brightness(0.55);
+  transform: scale(1.03);
+  z-index: 0;
+}
+
+.login-shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 820px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #ffffff;
 }
 
 /* ---------- Left brand panel ---------- */
 .login-brand {
   position: relative;
   overflow: hidden;
-  padding: clamp(24px, 4vh, 48px) clamp(28px, 4vw, 64px);
+  padding: 24px 26px;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: clamp(14px, 2.5vh, 26px);
+  gap: 14px;
   color: #ffffff;
   background: linear-gradient(155deg, #090d16 0%, #0f172a 45%, #1e293b 100%);
   border-right: 1px solid rgba(255, 255, 255, 0.08);
@@ -50,6 +77,35 @@
   right: 12%;
   bottom: 20%;
   border: 1px dashed rgba(245, 158, 11, 0.15);
+}
+
+.login-brand-top {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.login-home-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 13px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e2e8f0;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.login-home-btn:hover {
+  background: rgba(245, 158, 11, 0.16);
+  border-color: rgba(245, 158, 11, 0.45);
+  color: #fcd34d;
 }
 
 .brand-logo {
@@ -201,7 +257,7 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  padding: clamp(16px, 3vh, 36px) clamp(20px, 3.5vw, 56px);
+  padding: 22px 24px;
   background: #f8fafc;
 }
 .mobile-logo {
@@ -210,15 +266,15 @@
 
 .login-card {
   width: 100%;
-  max-width: 420px;
-  padding: clamp(20px, 3vh, 32px) clamp(20px, 2.4vw, 32px);
+  max-width: 360px;
+  padding: 20px 22px;
   border-radius: 10px;
   background: #ffffff;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 20px -2px rgba(15, 23, 42, 0.08);
+  box-shadow: 0 4px 16px -2px rgba(15, 23, 42, 0.06);
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
   animation: cardFade 0.3s ease both;
 }
 
@@ -412,11 +468,13 @@
 }
 
 /* Responsive */
-@media (max-width: 960px) {
+@media (max-width: 760px) {
   .login-page {
+    padding: 16px;
+  }
+  .login-shell {
     grid-template-columns: 1fr;
-    height: auto;
-    min-height: 100vh;
+    max-width: 420px;
   }
   .login-brand {
     display: none;
@@ -426,7 +484,7 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    max-width: 420px;
+    max-width: 360px;
     margin-bottom: 8px;
   }
   .mobile-logo h1 {

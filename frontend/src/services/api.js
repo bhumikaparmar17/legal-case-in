@@ -125,4 +125,31 @@ export const api = {
   },
   createDocument: (data) => request('/documents', { method: 'POST', body: JSON.stringify(data) }),
   deleteDocument: (id) => request(`/documents/${id}`, { method: 'DELETE' }),
+
+  // Advocate Profile & Auth Settings
+  getAdvocateProfile: () => request('/advocate-profile'),
+  updateAdvocateProfile: async (data) => {
+    const res = await fetch(`${API_BASE}/advocate-profile`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    return res.json()
+  },
+  updateAdvocatePassword: async (data) => {
+    const res = await fetch(`${API_BASE}/advocate-password`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    return res.json()
+  },
+  login: async (data) => {
+    const res = await fetch(`${API_BASE}/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    return res.json()
+  },
 }

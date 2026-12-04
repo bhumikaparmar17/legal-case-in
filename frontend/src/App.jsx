@@ -7,6 +7,7 @@ import Login from './pages/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 
 // Lazy-loaded Module Views for lightweight initial bundle & fast navigation
+const LandingPage = lazy(() => import('./pages/LandingPage.jsx'))
 const ClientManagement = lazy(() => import('./pages/ClientManagement.jsx'))
 const CaseManagement = lazy(() => import('./pages/CaseManagement.jsx'))
 const CaseSearchReports = lazy(() => import('./pages/CaseSearchReports.jsx'))
@@ -52,7 +53,7 @@ export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
-        <Route path="/" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />
 
         {/* Persistent App Layout with Fixed Global Sidebar & Topbar */}
@@ -127,7 +128,7 @@ export default function App() {
         <Route path="/tv-display" element={<Protected><TvDisplayScreen /></Protected>} />
 
         {/* Wildcard */}
-        <Route path="*" element={<Navigate to={user ? '/dashboard' : '/login'} replace />} />
+        <Route path="*" element={<Navigate to={user ? '/dashboard' : '/'} replace />} />
       </Routes>
     </Suspense>
   )

@@ -1,10 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  LayoutDashboard, Briefcase, Scale, CreditCard, AlertTriangle,
-  BellRing, Receipt, BarChart3, Tv, PanelLeftClose, PanelLeftOpen,
-  Compass, FileSpreadsheet, BadgeIndianRupee, UploadCloud, Users,
-  BookOpen, CalendarClock, ShieldCheck, X
+  LayoutDashboard, Briefcase, Scale, CreditCard,
+  BellRing, Tv, ChevronLeft, ChevronRight,
+  BadgeIndianRupee, Users, X
 } from 'lucide-react'
 
 export default function Sidebar() {
@@ -76,13 +75,6 @@ export default function Sidebar() {
       active: path === '/dashboard' || path === '/',
     },
     {
-      label: 'Case Master',
-      shortLabel: 'Cases',
-      path: '/cases',
-      icon: Briefcase,
-      active: path.startsWith('/cases') || path.startsWith('/case-master'),
-    },
-    {
       label: 'Client Master',
       shortLabel: 'Clients',
       path: '/clients',
@@ -90,18 +82,11 @@ export default function Sidebar() {
       active: path.startsWith('/clients') || path.startsWith('/client-master') || path.startsWith('/client-info'),
     },
     {
-      label: 'Payments & Bills',
-      shortLabel: 'Payments',
-      path: '/payments',
-      icon: CreditCard,
-      active: path.startsWith('/payment') || path.startsWith('/client-billing') || path.startsWith('/client-payment'),
-    },
-    {
-      label: 'Outstanding Dues',
-      shortLabel: 'Dues',
-      path: '/due-list',
-      icon: AlertTriangle,
-      active: path.startsWith('/due-list'),
+      label: 'Case Master',
+      shortLabel: 'Cases',
+      path: '/cases',
+      icon: Briefcase,
+      active: path.startsWith('/cases') || path.startsWith('/case-master'),
     },
     {
       label: 'Hearing Reminders',
@@ -111,34 +96,6 @@ export default function Sidebar() {
       active: path.startsWith('/reminder') || path.startsWith('/case-next'),
     },
     {
-      label: 'Daily Collection',
-      shortLabel: 'Daily',
-      path: '/daily-collection',
-      icon: FileSpreadsheet,
-      active: path.startsWith('/daily-collection'),
-    },
-    {
-      label: 'Office Expenses',
-      shortLabel: 'Expenses',
-      path: '/expenses',
-      icon: Receipt,
-      active: path.startsWith('/expense'),
-    },
-    {
-      label: 'Consultancy Fees',
-      shortLabel: 'Consultancy',
-      path: '/consultancy-fees',
-      icon: BadgeIndianRupee,
-      active: path.startsWith('/consultancy'),
-    },
-    {
-      label: 'Document Upload',
-      shortLabel: 'Docs',
-      path: '/documents',
-      icon: UploadCloud,
-      active: path.startsWith('/document'),
-    },
-    {
       label: 'Waiting List',
       shortLabel: 'Queue',
       path: '/waiting-list',
@@ -146,18 +103,18 @@ export default function Sidebar() {
       active: path.startsWith('/waiting-list'),
     },
     {
-      label: 'Case Search & Query',
-      shortLabel: 'Search',
-      path: '/case-search',
-      icon: BarChart3,
-      active: path.startsWith('/case-search'),
+      label: 'Payments & Bills',
+      shortLabel: 'Payments',
+      path: '/payments',
+      icon: CreditCard,
+      active: path.startsWith('/payment') || path.startsWith('/client-billing') || path.startsWith('/client-payment'),
     },
     {
-      label: 'Client Ledger Report',
-      shortLabel: 'Ledger',
-      path: '/client-ledger-report',
-      icon: BookOpen,
-      active: path.startsWith('/client-ledger'),
+      label: 'Consultancy Fees',
+      shortLabel: 'Consultancy',
+      path: '/consultancy-fees',
+      icon: BadgeIndianRupee,
+      active: path.startsWith('/consultancy'),
     },
     {
       label: 'Chamber TV Display',
@@ -181,36 +138,10 @@ export default function Sidebar() {
 
       <aside className={`rail ${expanded ? 'expanded' : 'collapsed'} ${mobileOpen ? 'mobile-open' : ''}`}>
         <div className="rail-top">
-          <div className="rail-header">
-            <span className="rail-header-title">
-              <Compass size={14} />
-              <span>Navigation</span>
-            </span>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <button
-                className="rail-toggle-btn desktop-toggle-btn"
-                onClick={toggle}
-                title={expanded ? 'Collapse to icon view' : 'Expand sidebar'}
-              >
-                {expanded ? <PanelLeftClose size={15} /> : <PanelLeftOpen size={15} />}
-              </button>
-
-              <button
-                className="rail-toggle-btn mobile-close-btn"
-                onClick={() => setMobileOpen(false)}
-                title="Close menu"
-                aria-label="Close menu"
-              >
-                <X size={16} />
-              </button>
-            </div>
-          </div>
-
           <nav className="rail-nav">
-            {navItems.map((item) => {
+            {navItems.map((item, idx) => {
               const Icon = item.icon
-              return (
+              const btn = (
                 <button
                   key={item.path}
                   className={`rail-btn ${item.active ? 'active' : ''}`}
@@ -225,6 +156,31 @@ export default function Sidebar() {
                   <span className="rail-tip">{item.shortLabel}</span>
                 </button>
               )
+
+              if (idx === 0) {
+                return (
+                  <div key={item.path} className="rail-first-row">
+                    {btn}
+                    <button
+                      className="rail-toggle-btn desktop-toggle-btn"
+                      onClick={toggle}
+                      title={expanded ? 'Collapse to icon view' : 'Expand sidebar'}
+                    >
+                      {expanded ? <ChevronLeft size={16} /> : <ChevronRight size={16} />}
+                    </button>
+                    <button
+                      className="rail-toggle-btn mobile-close-btn"
+                      onClick={() => setMobileOpen(false)}
+                      title="Close menu"
+                      aria-label="Close menu"
+                    >
+                      <X size={16} />
+                    </button>
+                  </div>
+                )
+              }
+
+              return btn
             })}
           </nav>
         </div>

@@ -5,7 +5,7 @@ import {
   AlertCircle, Users, BellRing, Sparkles, MapPin, Phone,
   ShieldCheck, CheckCircle2, Briefcase, Flame, Volume2, VolumeX, Globe
 } from 'lucide-react'
-import { OFFICE } from '../data/menu.js'
+import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
 import { getCases, getWaitingList, getAnnouncements, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import {
@@ -13,8 +13,31 @@ import {
 } from '../utils/voiceAnnouncer.js'
 import './TvDisplayScreen.css'
 
+/**
+ * Assigns fixed daily token numbers (1, 2, 3...) matching Waiting List SL NO.
+ * before filtering out Completed entries so earlier completions never shift later tokens.
+ */
+function buildTokenizedDailyQueue(rawList, todayStr) {
+  const sorted = [...rawList]
+    .sort((a, b) => {
+      const na = parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0
+      const nb = parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0
+      return na - nb
+    })
+    .filter((w) => {
+      const itemDate = w.date || w.queueDate || ''
+      return !(w.status === 'Completed' && itemDate && itemDate !== todayStr)
+    })
+
+  return sorted.map((item, idx) => ({
+    ...item,
+    tokenNo: idx + 1,
+  }))
+}
+
 export default function TvDisplayScreen() {
   const navigate = useNavigate()
+  const office = useOfficeProfile()
   const [cases, setCases] = useState(() => getCases())
   const [waitingList, setWaitingList] = useState(() => getWaitingList())
   const [now, setNow] = useState(new Date())
@@ -86,7 +109,9 @@ export default function TvDisplayScreen() {
       return
     }
     pendingAnnounceRef.current = null
-    const active = fullList.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
+    const todayDateStr = new Date().toISOString().split('T')[0]
+    const tokenizedQueue = buildTokenizedDailyQueue(fullList, todayDateStr)
+    const active = tokenizedQueue.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
     const isEmergency = calledItem.consultancyType === 'Emergency'
     const queueList = active.filter((w) =>
       isEmergency ? w.consultancyType === 'Emergency' : w.consultancyType !== 'Emergency'
@@ -94,7 +119,8 @@ export default function TvDisplayScreen() {
     const idx = queueList.findIndex((w) => String(w.id) === String(calledItem.id))
     if (idx === -1) return
 
-    const currentToken = String(idx + 1)
+    const calledWithToken = queueList[idx]
+    const currentToken = String(calledWithToken.tokenNo)
     const currentClientName = calledItem.clientName || calledItem.name || ''
 
     // Find next eligible Waiting client in the same queue
@@ -121,7 +147,7 @@ export default function TvDisplayScreen() {
       clientId: calledItem.id,
       currentToken,
       currentClientName,
-      nextToken: nextItem ? String(nextIdx + 1) : null,
+      nextToken: nextItem ? String(nextItem.tokenNo) : null,
       nextClientName: nextItem ? (nextItem.clientName || nextItem.name) : null,
       languages: selectedLangsRef.current,
       repetitions: 1,
@@ -567,14 +593,11 @@ export default function TvDisplayScreen() {
     return () => clearTimeout(timer)
   }, [annIndex, sortedAnnouncements.length, currentDuration])
 
-  // Active clients: status is 'Waiting' or 'In Consultation' (strict FIFO ID ASC order matching Waiting List & MySQL)
-  const activeWaiting = [...waitingList]
-    .sort((a, b) => {
-      const na = parseInt(String(a.id || '').replace(/\D/g, ''), 10) || 0
-      const nb = parseInt(String(b.id || '').replace(/\D/g, ''), 10) || 0
-      return na - nb
-    })
-    .filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
+  const todayStr = new Date().toISOString().split('T')[0]
+
+  // Assign fixed daily token numbers before filtering out Completed clients
+  const tokenizedQueue = buildTokenizedDailyQueue(waitingList, todayStr)
+  const activeWaiting = tokenizedQueue.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
 
   const emergencyList = activeWaiting.filter((w) => w.consultancyType === 'Emergency')
   const conferenceList = activeWaiting.filter((w) => w.consultancyType !== 'Emergency')
@@ -583,7 +606,6 @@ export default function TvDisplayScreen() {
   const hasConference = conferenceList.length > 0
   const bothEmpty = !hasEmergency && !hasConference
 
-  const todayStr = new Date().toISOString().split('T')[0]
   const todayCases = cases.filter((c) => c.nextDate === todayStr)
   const disposedCasesCount = cases.filter((c) =>
     /disposed|decided|won|closed|success|completed|settled/i.test(
@@ -626,15 +648,15 @@ export default function TvDisplayScreen() {
             <Scale size={34} strokeWidth={2.4} />
           </div>
           <div>
-            <h1 className="tv-chambers-name">{OFFICE.name}</h1>
+            <h1 className="tv-chambers-name">{office.name}</h1>
             <div className="tv-chambers-sub">
               <span>Advocate High Court &amp; District Judges Court</span>
               <span>·</span>
               <MapPin size={14} color="#f59e0b" />
-              <span>{OFFICE.chamber || OFFICE.address}</span>
+              <span>{office.chamber || office.address}</span>
               <span>·</span>
               <Phone size={14} color="#f59e0b" />
-              <span>{OFFICE.phone}</span>
+              <span>{office.phone}</span>
             </div>
           </div>
         </div>
@@ -762,7 +784,7 @@ export default function TvDisplayScreen() {
               {emergencyList.map((item, idx) => (
                 <div key={item.id} className="tv-item-row">
                   <div className="tv-item-token-name">
-                    <div className="tv-token-pill">{idx + 1}</div>
+                    <div className="tv-token-pill">{item.tokenNo}</div>
                     <div>
                       <div className="tv-client-title">{item.clientName}</div>
                       <div className="tv-client-purpose">{item.purpose || item.address || 'Emergency Legal Matter'}</div>
@@ -807,7 +829,7 @@ export default function TvDisplayScreen() {
               {conferenceList.map((item, idx) => (
                 <div key={item.id} className="tv-item-row">
                   <div className="tv-item-token-name">
-                    <div className="tv-token-pill">{idx + 1}</div>
+                    <div className="tv-token-pill">{item.tokenNo}</div>
                     <div>
                       <div className="tv-client-title">{item.clientName}</div>
                       <div className="tv-client-purpose">{item.purpose || item.address || 'Chamber Legal Consultation'}</div>
@@ -816,7 +838,7 @@ export default function TvDisplayScreen() {
                   <div className="tv-item-slot-wrap">
                     <span className="tv-slot-badge">{item.timeSlot || 'Scheduled'}</span>
                     <div className="tv-item-indicator" style={{ color: '#93c5fd' }}>
-                      {idx === 0 && !hasEmergency ? '🟢 Next In Line' : `Position #${idx + 1}`}
+                      {idx === 0 && !hasEmergency ? '🟢 Next In Line' : `Position #${item.tokenNo}`}
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,5 @@
 import { createContext, useContext, useState } from 'react'
+import { api } from '../services/api.js'
 
 const AuthContext = createContext(null)
 const KEY = 'legalcase_user'
@@ -10,7 +11,7 @@ try {
   /* ignore */
 }
 
-// Demo login credentials — backend banne ke baad API call yahan lagegi
+// Default credentials fallback (used only if backend API is offline)
 // eslint-disable-next-line react-refresh/only-export-components
 export const DEMO_USER = { username: 'admin', password: 'admin123' }
 
@@ -27,18 +28,43 @@ function readUser() {
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(readUser)
 
-  const login = (username, password) => {
-    if (username.trim() === DEMO_USER.username && password === DEMO_USER.password) {
-      const u = { username: username.trim(), name: 'Anupam Maity', loginAt: Date.now() }
-      try {
-        sessionStorage.setItem(KEY, JSON.stringify(u))
-      } catch {
-        /* ignore */
+  const persistSession = (u) => {
+    try {
+      sessionStorage.setItem(KEY, JSON.stringify(u))
+    } catch {
+      /* ignore */
+    }
+    setUser(u)
+  }
+
+  const login = async (username, password) => {
+    const cleanUser = username.trim()
+    try {
+      const res = await api.login({ username: cleanUser, password })
+      if (res && res.ok) {
+        const u = { username: res.user?.username || cleanUser, name: res.user?.name || 'Anupam Maity', loginAt: Date.now() }
+        persistSession(u)
+        return { ok: true }
       }
-      setUser(u)
+      if (res && res.ok === false) {
+        return { ok: false, message: res.message || 'Invalid username or password' }
+      }
+    } catch {
+      // Fallback to local check only when backend is unreachable
+    }
+
+    if (cleanUser === DEMO_USER.username && password === DEMO_USER.password) {
+      const u = { username: cleanUser, name: 'Anupam Maity', loginAt: Date.now() }
+      persistSession(u)
       return { ok: true }
     }
     return { ok: false, message: 'Invalid username or password' }
+  }
+
+  const updateUserName = (newName) => {
+    if (!user || !newName) return
+    const updated = { ...user, name: newName }
+    persistSession(updated)
   }
 
   const logout = () => {
@@ -51,7 +77,11 @@ export function AuthProvider({ children }) {
     setUser(null)
   }
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>
+  return (
+    <AuthContext.Provider value={{ user, login, logout, updateUserName }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components

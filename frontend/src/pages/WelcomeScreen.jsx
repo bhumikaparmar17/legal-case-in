@@ -4,12 +4,13 @@ import {
   Sparkles, Scale, Clock, Calendar, ArrowLeft, Users, Briefcase,
   ShieldCheck, MapPin, Phone, CheckCircle2
 } from 'lucide-react'
-import { OFFICE } from '../data/menu.js'
+import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
 import { getCases, getWaitingList, onStorageUpdate } from '../services/storageService.js'
 import './management.css'
 
 export default function WelcomeScreen() {
   const navigate = useNavigate()
+  const office = useOfficeProfile()
   const [cases, setCases] = useState(() => getCases())
   const [waitingList, setWaitingList] = useState(() => getWaitingList())
   const [now, setNow] = useState(new Date())
@@ -41,14 +42,14 @@ export default function WelcomeScreen() {
             </div>
             <div>
               <h1 style={{ margin: 0, fontSize: '24px', fontWeight: '800', letterSpacing: '0.5px' }}>
-                {OFFICE.name}
+                {office.name}
               </h1>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: '#94a3b8', fontSize: '13px', marginTop: '3px' }}>
                 <MapPin size={13} color="#f59e0b" />
-                <span>{OFFICE.address}</span>
+                <span>{office.address}</span>
                 <span>·</span>
                 <Phone size={13} color="#f59e0b" />
-                <span>{OFFICE.phone}</span>
+                <span>{office.phone}</span>
               </div>
             </div>
           </div>

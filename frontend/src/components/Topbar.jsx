@@ -1,8 +1,10 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Scale, Bell, LogOut, MapPin, Search, ChevronDown, Calendar, ShieldCheck, X, Menu } from 'lucide-react'
+import { Scale, Bell, LogOut, MapPin, Search, ChevronDown, Calendar, ShieldCheck, X, Menu, Settings, KeyRound, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
-import { OFFICE, ALL_MODULES } from '../data/menu.js'
+import { ALL_MODULES, setOfficeProfile } from '../data/menu.js'
+import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
+import { api } from '../services/api.js'
 
 // Map module slugs to their actual routes
 const slugToRoute = (slug) => {
@@ -139,7 +141,98 @@ export default function Topbar() {
     navigate('/login', { replace: true })
   }
 
+  const office = useOfficeProfile()
+  const { updateUserName } = useAuth()
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsTab, setSettingsTab] = useState('profile')
+  const [profileForm, setProfileForm] = useState({
+    name: office.name,
+    chamber: office.chamber,
+    address: office.address,
+    phone: office.phone,
+  })
+  const [pwdForm, setPwdForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  })
+  const [settingsMsg, setSettingsMsg] = useState({ type: '', text: '' })
+  const [savingSettings, setSavingSettings] = useState(false)
+
+  const openSettings = () => {
+    setOpen(false)
+    setSettingsTab('profile')
+    setProfileForm({
+      name: office.name,
+      chamber: office.chamber,
+      address: office.address,
+      phone: office.phone,
+    })
+    setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+    setSettingsMsg({ type: '', text: '' })
+    setSettingsOpen(true)
+  }
+
+  const handleSaveProfile = async (e) => {
+    e.preventDefault()
+    if (!profileForm.name.trim() || !profileForm.address.trim() || !profileForm.phone.trim()) {
+      setSettingsMsg({ type: 'error', text: 'Name, office address, and contact number are required.' })
+      return
+    }
+    setSavingSettings(true)
+    setSettingsMsg({ type: '', text: '' })
+    try {
+      const res = await api.updateAdvocateProfile(profileForm)
+      if (res && res.ok && res.profile) {
+        setOfficeProfile(res.profile)
+        updateUserName(res.profile.name)
+        setSettingsMsg({ type: 'success', text: 'Advocate & chamber details updated across website and database!' })
+      } else {
+        setSettingsMsg({ type: 'error', text: res?.error || 'Failed to save profile to database.' })
+      }
+    } catch {
+      setSettingsMsg({ type: 'error', text: 'Network error while saving profile.' })
+    } finally {
+      setSavingSettings(false)
+    }
+  }
+
+  const handleSavePassword = async (e) => {
+    e.preventDefault()
+    if (!pwdForm.currentPassword || !pwdForm.newPassword) {
+      setSettingsMsg({ type: 'error', text: 'Please fill current and new password.' })
+      return
+    }
+    if (pwdForm.newPassword.length < 4) {
+      setSettingsMsg({ type: 'error', text: 'New password must be at least 4 characters.' })
+      return
+    }
+    if (pwdForm.newPassword !== pwdForm.confirmPassword) {
+      setSettingsMsg({ type: 'error', text: 'New password and confirm password do not match.' })
+      return
+    }
+    setSavingSettings(true)
+    setSettingsMsg({ type: '', text: '' })
+    try {
+      const res = await api.updateAdvocatePassword({
+        currentPassword: pwdForm.currentPassword,
+        newPassword: pwdForm.newPassword,
+      })
+      if (res && res.ok) {
+        setPwdForm({ currentPassword: '', newPassword: '', confirmPassword: '' })
+        setSettingsMsg({ type: 'success', text: 'Login password updated successfully!' })
+      } else {
+        setSettingsMsg({ type: 'error', text: res?.error || 'Failed to update password.' })
+      }
+    } catch {
+      setSettingsMsg({ type: 'error', text: 'Network error while updating password.' })
+    } finally {
+      setSavingSettings(false)
+    }
+  }
+
   return (
+    <>
     <header className="topbar">
       <div className="tb-left">
         <button
@@ -165,11 +258,11 @@ export default function Topbar() {
         <div className="tb-office-badge">
           <div className="tb-office-row">
             <span className="tb-office-icon"><ShieldCheck size={13} /></span>
-            <strong className="tb-office-name">{OFFICE.name}</strong>
+            <strong className="tb-office-name">{office.name}</strong>
           </div>
           <div className="tb-office-loc">
             <MapPin size={11} className="tb-pin" />
-            <span title={OFFICE.address}>{OFFICE.address}</span>
+            <span title={office.address}>{office.address}</span>
           </div>
         </div>
       </div>
@@ -322,6 +415,10 @@ export default function Topbar() {
                 <span className="tb-dh-id">{user?.username || 'admin'} · Active Session</span>
               </div>
               <div className="tb-dropdown-divider" />
+              <button className="tb-dropdown-action" onClick={openSettings} style={{ color: '#0f172a' }}>
+                <Settings size={14} />
+                <span>Profile &amp; Password</span>
+              </button>
               <button className="tb-dropdown-action" onClick={doLogout}>
                 <LogOut size={14} />
                 <span>Sign Out</span>
@@ -331,5 +428,239 @@ export default function Topbar() {
         </div>
       </div>
     </header>
+
+    {settingsOpen && (
+      <div
+        style={{
+          position: 'fixed',
+          inset: 0,
+          zIndex: 9999,
+          background: 'rgba(15, 23, 42, 0.55)',
+          backdropFilter: 'blur(4px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '16px',
+        }}
+        onClick={() => setSettingsOpen(false)}
+      >
+        <div
+          style={{
+            width: '100%',
+            maxWidth: '480px',
+            background: '#ffffff',
+            borderRadius: '14px',
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 24px 50px rgba(15, 23, 42, 0.25)',
+            overflow: 'hidden',
+          }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div
+            style={{
+              padding: '16px 20px',
+              background: '#0f172a',
+              color: '#ffffff',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '9px', fontWeight: 700, fontSize: '15px' }}>
+              <Settings size={17} color="#f59e0b" />
+              <span>Advocate Profile &amp; Security</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(false)}
+              style={{ background: 'none', border: 'none', color: '#cbd5e1', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+              aria-label="Close settings"
+            >
+              <X size={18} />
+            </button>
+          </div>
+
+          <div style={{ display: 'flex', borderBottom: '1px solid #e2e8f0', background: '#f8fafc' }}>
+            <button
+              type="button"
+              onClick={() => { setSettingsTab('profile'); setSettingsMsg({ type: '', text: '' }) }}
+              style={{
+                flex: 1,
+                padding: '11px 14px',
+                border: 'none',
+                background: settingsTab === 'profile' ? '#ffffff' : 'transparent',
+                borderBottom: settingsTab === 'profile' ? '2px solid #d97706' : '2px solid transparent',
+                fontWeight: 700,
+                fontSize: '13px',
+                color: settingsTab === 'profile' ? '#0f172a' : '#64748b',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <ShieldCheck size={14} />
+              <span>Chamber Details</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => { setSettingsTab('password'); setSettingsMsg({ type: '', text: '' }) }}
+              style={{
+                flex: 1,
+                padding: '11px 14px',
+                border: 'none',
+                background: settingsTab === 'password' ? '#ffffff' : 'transparent',
+                borderBottom: settingsTab === 'password' ? '2px solid #d97706' : '2px solid transparent',
+                fontWeight: 700,
+                fontSize: '13px',
+                color: settingsTab === 'password' ? '#0f172a' : '#64748b',
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '6px',
+              }}
+            >
+              <KeyRound size={14} />
+              <span>Reset Password</span>
+            </button>
+          </div>
+
+          <div style={{ padding: '20px' }}>
+            {settingsMsg.text && (
+              <div
+                style={{
+                  marginBottom: '14px',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  fontSize: '12.5px',
+                  fontWeight: 600,
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  background: settingsMsg.type === 'success' ? '#ecfdf5' : '#fef2f2',
+                  color: settingsMsg.type === 'success' ? '#047857' : '#b91c1c',
+                  border: `1px solid ${settingsMsg.type === 'success' ? '#a7f3d0' : '#fecaca'}`,
+                }}
+              >
+                {settingsMsg.type === 'success' && <CheckCircle2 size={15} />}
+                <span>{settingsMsg.text}</span>
+              </div>
+            )}
+
+            {settingsTab === 'profile' ? (
+              <form onSubmit={handleSaveProfile} style={{ display: 'grid', gap: '12px' }}>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>Advocate Name</span>
+                  <input
+                    type="text"
+                    value={profileForm.name}
+                    onChange={(e) => setProfileForm({ ...profileForm, name: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                    required
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>Chamber Location / Name</span>
+                  <input
+                    type="text"
+                    value={profileForm.chamber}
+                    onChange={(e) => setProfileForm({ ...profileForm, chamber: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>Office Address</span>
+                  <input
+                    type="text"
+                    value={profileForm.address}
+                    onChange={(e) => setProfileForm({ ...profileForm, address: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                    required
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>Contact Number</span>
+                  <input
+                    type="text"
+                    value={profileForm.phone}
+                    onChange={(e) => setProfileForm({ ...profileForm, phone: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                    required
+                  />
+                </label>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(false)}
+                    style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingSettings}
+                    style={{ padding: '9px 18px', borderRadius: '8px', border: 'none', background: '#0f172a', color: '#ffffff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    {savingSettings ? 'Saving...' : 'Save Profile'}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <form onSubmit={handleSavePassword} style={{ display: 'grid', gap: '12px' }}>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>Current Password</span>
+                  <input
+                    type="password"
+                    value={pwdForm.currentPassword}
+                    onChange={(e) => setPwdForm({ ...pwdForm, currentPassword: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                    required
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>New Password</span>
+                  <input
+                    type="password"
+                    value={pwdForm.newPassword}
+                    onChange={(e) => setPwdForm({ ...pwdForm, newPassword: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                    required
+                  />
+                </label>
+                <label style={{ display: 'grid', gap: '4px', fontSize: '12px', fontWeight: 600, color: '#334155' }}>
+                  <span>Confirm New Password</span>
+                  <input
+                    type="password"
+                    value={pwdForm.confirmPassword}
+                    onChange={(e) => setPwdForm({ ...pwdForm, confirmPassword: e.target.value })}
+                    style={{ padding: '9px 11px', borderRadius: '7px', border: '1px solid #cbd5e1', fontSize: '13.5px' }}
+                    required
+                  />
+                </label>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '6px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setSettingsOpen(false)}
+                    style={{ padding: '9px 16px', borderRadius: '8px', border: '1px solid #cbd5e1', background: '#ffffff', fontWeight: 600, fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingSettings}
+                    style={{ padding: '9px 18px', borderRadius: '8px', border: 'none', background: '#b45309', color: '#ffffff', fontWeight: 700, fontSize: '13px', cursor: 'pointer' }}
+                  >
+                    {savingSettings ? 'Updating...' : 'Update Password'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+    </>
   )
 }

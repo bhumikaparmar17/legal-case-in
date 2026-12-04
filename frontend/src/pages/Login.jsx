@@ -1,12 +1,14 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Scale, User, Lock, Eye, EyeOff, ShieldCheck, Gavel, CalendarClock, Receipt, MapPin, Users, Briefcase, IndianRupee } from 'lucide-react'
+import { Scale, User, Lock, Eye, EyeOff, ShieldCheck, Gavel, CalendarClock, Receipt, MapPin, Users, Briefcase, IndianRupee, ArrowLeft } from 'lucide-react'
 import { useAuth, DEMO_USER } from '../context/AuthContext.jsx'
-import { OFFICE } from '../data/menu.js'
+import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
+import LandingPage from './LandingPage.jsx'
 import './login.css'
 
 export default function Login() {
   const { login } = useAuth()
+  const office = useOfficeProfile()
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', password: '' })
   const [show, setShow] = useState(false)
@@ -19,44 +21,57 @@ export default function Login() {
     setError('')
   }
 
-  const onSubmit = (e) => {
+  const onSubmit = async (e) => {
     e.preventDefault()
     if (!form.username || !form.password) {
       setError('Please enter username and password')
       return
     }
     setLoading(true)
-    setTimeout(() => {
-      const res = login(form.username, form.password)
-      setLoading(false)
-      if (res.ok) navigate('/dashboard', { replace: true })
-      else setError(res.message)
-    }, 600)
+    const res = await login(form.username, form.password)
+    setLoading(false)
+    if (res.ok) navigate('/dashboard', { replace: true })
+    else setError(res.message)
   }
 
   const fillDemo = () => setForm({ username: DEMO_USER.username, password: DEMO_USER.password })
 
   return (
     <div className="login-page">
-      {/* ===== Left: brand panel (full height) ===== */}
+      <div className="login-bg-landing" aria-hidden="true">
+        <LandingPage />
+      </div>
+      <div className="login-shell">
+      {/* ===== Left: brand panel ===== */}
       <section className="login-brand">
         <span className="lb-circle c1" />
         <span className="lb-circle c2" />
         <span className="lb-circle c3" />
 
-        <div className="brand-logo">
-          <span className="brand-logo-icon"><Scale size={26} /></span>
-          <div>
-            <h1>LegalCase</h1>
-            <p>Advocate Office Management</p>
+        <div className="login-brand-top">
+          <button
+            type="button"
+            className="login-home-btn"
+            onClick={() => navigate('/')}
+          >
+            <ArrowLeft size={14} />
+            <span>Back to Home</span>
+          </button>
+
+          <div className="brand-logo">
+            <span className="brand-logo-icon"><Scale size={26} /></span>
+            <div>
+              <h1>LegalCase</h1>
+              <p>Advocate Office Management</p>
+            </div>
           </div>
         </div>
 
         <div className="brand-hero">
           <h2>Manage every case, client &amp; rupee — <span>in one place.</span></h2>
           <div className="brand-office">
-            <strong>{OFFICE.name}</strong>
-            <small><MapPin size={13} /> {OFFICE.address}</small>
+            <strong>{office.name}</strong>
+            <small><MapPin size={13} /> {office.address}</small>
           </div>
         </div>
 
@@ -79,7 +94,7 @@ export default function Login() {
       <section className="login-panel">
         <div className="mobile-logo">
           <span className="brand-logo-icon"><Scale size={22} /></span>
-          <div><h1>LegalCase</h1><p>{OFFICE.name}</p></div>
+          <div><h1>LegalCase</h1><p>{office.name}</p></div>
         </div>
 
         <form className="login-card" onSubmit={onSubmit}>
@@ -128,6 +143,7 @@ export default function Login() {
         </form>
         <p className="login-copy">© {new Date().getFullYear()} LegalCase · All rights reserved</p>
       </section>
+      </div>
     </div>
   )
 }
