@@ -3,11 +3,11 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { initStorageSync } from './services/storageService.js'
 import AppLayout from './components/AppLayout.jsx'
+import LandingPage from './pages/LandingPage.jsx'
 import Login from './pages/Login.jsx'
 import Dashboard from './pages/Dashboard.jsx'
 
 // Lazy-loaded Module Views for lightweight initial bundle & fast navigation
-const LandingPage = lazy(() => import('./pages/LandingPage.jsx'))
 const ClientManagement = lazy(() => import('./pages/ClientManagement.jsx'))
 const CaseManagement = lazy(() => import('./pages/CaseManagement.jsx'))
 const CaseSearchReports = lazy(() => import('./pages/CaseSearchReports.jsx'))
@@ -47,8 +47,10 @@ export default function App() {
   const { user } = useAuth()
 
   useEffect(() => {
-    initStorageSync()
-  }, [])
+    if (user) {
+      initStorageSync()
+    }
+  }, [user])
 
   return (
     <Suspense fallback={<PageLoader />}>

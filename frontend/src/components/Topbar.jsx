@@ -26,7 +26,8 @@ const slugToRoute = (slug) => {
     'income-expense-report':   '/module/income-expense-report',
     'for-wise-case-report':    '/module/for-wise-case-report',
     'waiting-list':            '/waiting-list',
-    'welcome-screen':          '/module/welcome-screen',
+    'welcome-screen':          '/welcome-screen',
+    'tv-display':              '/tv-display',
     'expense':                 '/expenses',
     'extra-brief':             '/module/extra-brief',
     'expense-head-master':     '/expenses',
@@ -57,8 +58,9 @@ export default function Topbar() {
   }, [])
 
   // Live-filter modules on every keystroke
-  useEffect(() => {
-    const q = query.trim().toLowerCase()
+  const handleSearchChange = (val) => {
+    setQuery(val)
+    const q = val.trim().toLowerCase()
     if (!q) {
       setResults([])
       setSearchOpen(false)
@@ -73,7 +75,7 @@ export default function Topbar() {
     setResults(matched)
     setSearchOpen(matched.length > 0)
     setActiveIdx(-1)
-  }, [query])
+  }
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -85,6 +87,14 @@ export default function Topbar() {
     document.addEventListener('mousedown', handler)
     return () => document.removeEventListener('mousedown', handler)
   }, [])
+
+  const selectResult = (mod) => {
+    navigate(slugToRoute(mod.slug))
+    setQuery('')
+    setResults([])
+    setSearchOpen(false)
+    setActiveIdx(-1)
+  }
 
   // Keyboard navigation
   const handleKeyDown = useCallback(
@@ -120,14 +130,6 @@ export default function Topbar() {
     document.addEventListener('keydown', handler)
     return () => document.removeEventListener('keydown', handler)
   }, [])
-
-  const selectResult = (mod) => {
-    navigate(slugToRoute(mod.slug))
-    setQuery('')
-    setResults([])
-    setSearchOpen(false)
-    setActiveIdx(-1)
-  }
 
   const clearSearch = () => {
     setQuery('')
@@ -274,7 +276,7 @@ export default function Topbar() {
           <input
             ref={inputRef}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             onKeyDown={handleKeyDown}
             onFocus={() => query.trim() && setSearchOpen(results.length > 0)}
             placeholder="Search modules, reports..."

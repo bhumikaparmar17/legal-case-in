@@ -1,32 +1,44 @@
+import { lazy, Suspense } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ArrowLeft, Construction, ChevronRight, Home } from 'lucide-react'
 import { ALL_MODULES } from '../data/menu.js'
 
-// Fully Functional Module Components
-import ClientManagement from './ClientManagement.jsx'
-import CaseManagement from './CaseManagement.jsx'
-import CaseSearchReports from './CaseSearchReports.jsx'
-import PaymentManagement from './PaymentManagement.jsx'
-import DueList from './DueList.jsx'
-import DailyCollectionReport from './DailyCollectionReport.jsx'
-import ExpenseManagement from './ExpenseManagement.jsx'
-import ConsultancyFees from './ConsultancyFees.jsx'
-import DocumentUploadSystem from './DocumentUploadSystem.jsx'
-import NextDateReminders from './NextDateReminders.jsx'
-import DateWiseCaseSearch from './DateWiseCaseSearch.jsx'
-import DateWiseReminders from './DateWiseReminders.jsx'
-import ExtraBriefAdvocate from './ExtraBriefAdvocate.jsx'
-import WaitingList from './WaitingList.jsx'
-import ClientLedgerReport from './ClientLedgerReport.jsx'
-import IncomeExpenseReport from './IncomeExpenseReport.jsx'
-import ForWiseCaseReport from './ForWiseCaseReport.jsx'
-import WelcomeScreen from './WelcomeScreen.jsx'
-import TvDisplayScreen from './TvDisplayScreen.jsx'
+// Lazy-loaded Module Components so each /module/:slug route loads only its own chunk
+const ClientManagement = lazy(() => import('./ClientManagement.jsx'))
+const CaseManagement = lazy(() => import('./CaseManagement.jsx'))
+const CaseSearchReports = lazy(() => import('./CaseSearchReports.jsx'))
+const PaymentManagement = lazy(() => import('./PaymentManagement.jsx'))
+const DueList = lazy(() => import('./DueList.jsx'))
+const DailyCollectionReport = lazy(() => import('./DailyCollectionReport.jsx'))
+const ExpenseManagement = lazy(() => import('./ExpenseManagement.jsx'))
+const ConsultancyFees = lazy(() => import('./ConsultancyFees.jsx'))
+const DocumentUploadSystem = lazy(() => import('./DocumentUploadSystem.jsx'))
+const NextDateReminders = lazy(() => import('./NextDateReminders.jsx'))
+const DateWiseCaseSearch = lazy(() => import('./DateWiseCaseSearch.jsx'))
+const DateWiseReminders = lazy(() => import('./DateWiseReminders.jsx'))
+const ExtraBriefAdvocate = lazy(() => import('./ExtraBriefAdvocate.jsx'))
+const WaitingList = lazy(() => import('./WaitingList.jsx'))
+const ClientLedgerReport = lazy(() => import('./ClientLedgerReport.jsx'))
+const IncomeExpenseReport = lazy(() => import('./IncomeExpenseReport.jsx'))
+const ForWiseCaseReport = lazy(() => import('./ForWiseCaseReport.jsx'))
+const WelcomeScreen = lazy(() => import('./WelcomeScreen.jsx'))
+const TvDisplayScreen = lazy(() => import('./TvDisplayScreen.jsx'))
 import './dashboard.css'
+
+const ModuleLoader = () => (
+  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '240px', width: '100%' }}>
+    <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 18px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', fontSize: '13px', color: '#475569', fontWeight: '600' }}>
+      <span className="pulse-dot" />
+      <span>Loading module...</span>
+    </div>
+  </div>
+)
 
 export default function ModulePage() {
   const { slug } = useParams()
   const navigate = useNavigate()
+
+  const renderContent = () => {
 
   // Module 1: Client Master & Client Information
   if (slug === 'client-information') {
@@ -179,5 +191,8 @@ export default function ModulePage() {
           </div>
         </main>
       </>
-  )
+    )
+  }
+
+  return <Suspense fallback={<ModuleLoader />}>{renderContent()}</Suspense>
 }

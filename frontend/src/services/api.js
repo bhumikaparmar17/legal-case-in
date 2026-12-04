@@ -77,9 +77,17 @@ export const api = {
   deleteExtraBrief: (id) => request(`/extra-briefs/${id}`, { method: 'DELETE' }),
 
   // ID-Wise Document Upload Repository
-  getDocuments: (filterId) => request(`/documents${filterId ? `?filterId=${encodeURIComponent(filterId)}` : ''}`),
+  getDocuments: (filterOrParams) => {
+    if (!filterOrParams) return request('/documents')
+    if (typeof filterOrParams === 'object') {
+      const q = new URLSearchParams(filterOrParams).toString()
+      return request(`/documents${q ? `?${q}` : ''}`)
+    }
+    return request(`/documents?filterId=${encodeURIComponent(filterOrParams)}`)
+  },
   getDocumentById: (id) => request(`/documents/${id}`),
   uploadDocument: (data) => request('/documents', { method: 'POST', body: JSON.stringify(data) }),
+  createDocument: (data) => request('/documents', { method: 'POST', body: JSON.stringify(data) }),
   deleteDocument: (id) => request(`/documents/${id}`, { method: 'DELETE' }),
 
   // Expense Heads (ExpenseHeadMaster)
@@ -105,26 +113,6 @@ export const api = {
   getAnnouncements: () => request('/announcements'),
   createAnnouncement: (data) => request('/announcements', { method: 'POST', body: JSON.stringify(data) }),
   deleteAnnouncement: (id) => request(`/announcements/${id}`, { method: 'DELETE' }),
-
-  // Consultancy Fees (ConsultancyFees)
-  getConsultancyFees: () => request('/consultancy-fees'),
-  createConsultancyFee: (data) => request('/consultancy-fees', { method: 'POST', body: JSON.stringify(data) }),
-  updateConsultancyFee: (id, data) => request(`/consultancy-fees/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  deleteConsultancyFee: (id) => request(`/consultancy-fees/${id}`, { method: 'DELETE' }),
-
-  // Extra Briefs (ExtraBriefs)
-  getExtraBriefs: () => request('/extra-briefs'),
-  createExtraBrief: (data) => request('/extra-briefs', { method: 'POST', body: JSON.stringify(data) }),
-  updateExtraBrief: (id, data) => request(`/extra-briefs/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
-  deleteExtraBrief: (id) => request(`/extra-briefs/${id}`, { method: 'DELETE' }),
-
-  // Documents (Documents)
-  getDocuments: (params = {}) => {
-    const q = new URLSearchParams(params).toString()
-    return request(`/documents${q ? `?${q}` : ''}`)
-  },
-  createDocument: (data) => request('/documents', { method: 'POST', body: JSON.stringify(data) }),
-  deleteDocument: (id) => request(`/documents/${id}`, { method: 'DELETE' }),
 
   // Advocate Profile & Auth Settings
   getAdvocateProfile: () => request('/advocate-profile'),

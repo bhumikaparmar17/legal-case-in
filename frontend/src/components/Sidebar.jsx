@@ -50,11 +50,6 @@ export default function Sidebar() {
     }
   }, [])
 
-  // Auto-close mobile sidebar drawer on navigation
-  useEffect(() => {
-    setMobileOpen(false)
-  }, [path])
-
   const toggle = () => {
     setExpanded((prev) => {
       const next = !prev

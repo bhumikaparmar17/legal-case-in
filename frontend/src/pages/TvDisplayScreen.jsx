@@ -613,7 +613,10 @@ export default function TvDisplayScreen() {
     )
   ).length
   const successfulCasesCount = disposedCasesCount > 0 ? disposedCasesCount : (overviewTotalCases || cases.length)
-  successfulCasesRef.current = successfulCasesCount
+
+  useEffect(() => {
+    successfulCasesRef.current = successfulCasesCount
+  }, [successfulCasesCount])
 
   return (
     <div className="tv-root">
