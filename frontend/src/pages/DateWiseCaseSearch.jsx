@@ -2,10 +2,10 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   FileSpreadsheet, Calendar, Search, Printer, Download, ArrowLeft,
-  ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Filter, Scale
+  ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Scale
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
-import { getCases, getAppearances, onStorageUpdate } from '../services/storageService.js'
+import { getCases, getAppearances, getClients, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
 
@@ -13,6 +13,7 @@ export default function DateWiseCaseSearch() {
   const navigate = useNavigate()
   const [cases, setCases] = useState(() => getCases())
   const [appearances, setAppearances] = useState(() => getAppearances())
+  const [clients, setClients] = useState(() => getClients())
 
   // Single Date selector state (defaults to earliest appearance or today)
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -26,6 +27,8 @@ export default function DateWiseCaseSearch() {
 
   const [search, setSearch] = useState('')
   const [viewMode, setViewMode] = useState('table') // 'table' | 'pdf'
+  const [pdfPage, setPdfPage] = useState(1)
+  const PDF_PAGE_SIZE = 10
 
   useEffect(() => {
     api.getCases().then((data) => {
@@ -35,8 +38,17 @@ export default function DateWiseCaseSearch() {
     return onStorageUpdate(() => {
       setCases(getCases())
       setAppearances(getAppearances())
+      setClients(getClients())
     })
   }, [])
+
+  const clientLookup = useMemo(() => {
+    const map = new Map()
+    clients.forEach((cl) => {
+      if (cl.id) map.set(String(cl.id).toLowerCase(), cl)
+    })
+    return map
+  }, [clients])
 
   // Consolidate appearance records: all recorded appearances + cases nextDate fallback
   const allAppearanceRecords = useMemo(() => {
@@ -50,18 +62,25 @@ export default function DateWiseCaseSearch() {
         seen.add(key)
         // Find parent case for supplementary details if missing
         const parentCase = cases.find((c) => c.id === app.caseId) || {}
+        const cid = app.clientId || parentCase.clientId || '—'
+        const cl = clientLookup.get(String(cid).toLowerCase()) || {}
         records.push({
           id: app.id,
           caseId: app.caseId || parentCase.id || '—',
-          clientId: app.clientId || parentCase.clientId || '—',
+          clientId: cid,
           clientName: app.clientName || parentCase.clientName || '—',
-          phone: app.phone || parentCase.phone || '—',
-          caseNumber: app.caseNumber || parentCase.caseNumber || parentCase.caseNo || '—',
+          phone: app.phone || parentCase.phone || cl.phone || '—',
+          caseNumber: app.caseNumber || app.caseNo || parentCase.caseNumber || parentCase.caseNo || '—',
+          psCaseNumber: app.psCaseNumber || app.psCaseNo || parentCase.psCaseNumber || parentCase.psCaseNo || '',
           courtName: app.courtName || parentCase.courtName || '—',
-          appearanceDate: app.appearanceDate || parentCase.nextDate || '',
-          purpose: app.purpose || parentCase.purpose || parentCase.caseDetails || parentCase.notes || 'Hearing Scheduled',
+          vsName: app.vsName || app.versusName || parentCase.vsName || parentCase.versusName || '',
+          lcName: app.lcName || app.lc || parentCase.lcName || parentCase.lc || '',
+          appearanceDate: app.appearanceDate || app.nextDate || parentCase.nextDate || '',
+          purpose: app.for || app.stage || app.reasons || app.purpose || parentCase.nextFor || parentCase.caseFor || parentCase.for || parentCase.purpose || 'Hearing Scheduled',
           ppName: app.ppName || parentCase.ppName || '—',
-          otherCaseNumber: app.otherCaseNumber || parentCase.otherCaseNumber || parentCase.otherCaseNo || '—',
+          otherCaseNumber: app.otherCaseNumber || app.otherCaseNo || parentCase.otherCaseNumber || parentCase.otherCaseNo || '—',
+          referenceName: cl.referenceName || (Array.isArray(cl.otherReferences) && cl.otherReferences[0]?.name) || '',
+          referencePhone: cl.referencePhone || (Array.isArray(cl.otherReferences) && cl.otherReferences[0]?.phone) || '',
         })
       }
     })
@@ -69,21 +88,27 @@ export default function DateWiseCaseSearch() {
     // 2. Add cases whose nextDate is set but not yet recorded in appearances
     cases.forEach((cs) => {
       if (cs.nextDate) {
-        const key = `${cs.id}_${cs.nextDate}`
         const alreadyIn = records.some((r) => r.caseId === cs.id && r.appearanceDate === cs.nextDate)
         if (!alreadyIn) {
+          const cid = cs.clientId || '—'
+          const cl = clientLookup.get(String(cid).toLowerCase()) || {}
           records.push({
             id: `cs-app-${cs.id}`,
             caseId: cs.id,
-            clientId: cs.clientId || '—',
+            clientId: cid,
             clientName: cs.clientName || '—',
-            phone: cs.phone || '—',
+            phone: cs.phone || cl.phone || '—',
             caseNumber: cs.caseNumber || cs.caseNo || '—',
+            psCaseNumber: cs.psCaseNumber || cs.psCaseNo || '',
             courtName: cs.courtName || '—',
+            vsName: cs.vsName || cs.versusName || '',
+            lcName: cs.lcName || cs.lc || '',
             appearanceDate: cs.nextDate,
-            purpose: cs.purpose || cs.caseDetails || cs.notes || 'Court Hearing Scheduled',
+            purpose: cs.nextFor || cs.caseFor || cs.for || cs.purpose || 'Court Hearing Scheduled',
             ppName: cs.ppName || '—',
             otherCaseNumber: cs.otherCaseNumber || cs.otherCaseNo || '—',
+            referenceName: cl.referenceName || (Array.isArray(cl.otherReferences) && cl.otherReferences[0]?.name) || '',
+            referencePhone: cl.referencePhone || (Array.isArray(cl.otherReferences) && cl.otherReferences[0]?.phone) || '',
           })
         }
       }
@@ -91,7 +116,7 @@ export default function DateWiseCaseSearch() {
 
     // Sort chronologically by appearanceDate
     return records.sort((a, b) => (a.appearanceDate || '').localeCompare(b.appearanceDate || ''))
-  }, [cases, appearances])
+  }, [cases, appearances, clientLookup])
 
   // Filter according to selected single date and search query
   const filteredRecords = useMemo(() => {
@@ -120,9 +145,17 @@ export default function DateWiseCaseSearch() {
     })
   }, [allAppearanceRecords, selectedDate, search])
 
+  const totalPdfPages = Math.max(1, Math.ceil(filteredRecords.length / PDF_PAGE_SIZE))
+  const safePdfPage = Math.min(pdfPage, totalPdfPages)
+  const paginatedPdfRecords = useMemo(() => {
+    const start = (safePdfPage - 1) * PDF_PAGE_SIZE
+    return filteredRecords.slice(start, start + PDF_PAGE_SIZE)
+  }, [filteredRecords, safePdfPage])
+
   const handleClearFilter = () => {
     setSelectedDate('')
     setSearch('')
+    setPdfPage(1)
   }
 
   const handlePrint = () => {
@@ -245,12 +278,26 @@ export default function DateWiseCaseSearch() {
             </div>
           </div>
 
-          {/* Hide filter controls box on printed page */}
+          {/* Hide filter controls box on printed page & force exact print colors for logos/badges */}
           <style>{`
             @media print {
+              @page {
+                size: A4 portrait;
+                margin: 6mm 8mm;
+              }
               .date-search-filter-panel,
               .no-print {
                 display: none !important;
+              }
+              .pdf-sheet-panel,
+              .pdf-sheet-panel * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+              .pdf-sheet-panel {
+                border: none !important;
+                box-shadow: none !important;
+                padding: 2px 4px !important;
               }
             }
           `}</style>
@@ -266,7 +313,10 @@ export default function DateWiseCaseSearch() {
                   <input
                     type="date"
                     value={selectedDate}
-                    onChange={(e) => setSelectedDate(e.target.value)}
+                    onChange={(e) => {
+                      setSelectedDate(e.target.value)
+                      setPdfPage(1)
+                    }}
                     onClick={(e) => e.target.showPicker && e.target.showPicker()}
                     className="form-input"
                     style={{ width: '175px', fontSize: '13px', cursor: 'pointer', fontWeight: '600' }}
@@ -277,7 +327,10 @@ export default function DateWiseCaseSearch() {
                   type="button"
                   className="btn-secondary"
                   style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 12px', height: '38px', fontSize: '12px', fontWeight: '600' }}
-                  onClick={() => setSelectedDate(new Date().toISOString().split('T')[0])}
+                  onClick={() => {
+                    setSelectedDate(new Date().toISOString().split('T')[0])
+                    setPdfPage(1)
+                  }}
                   title="Jump to today's hearings"
                 >
                   <Calendar size={13} />
@@ -303,7 +356,10 @@ export default function DateWiseCaseSearch() {
                   type="text"
                   placeholder="Search Client ID, Name, Case No, PP Name..."
                   value={search}
-                  onChange={(e) => setSearch(e.target.value)}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setPdfPage(1)
+                  }}
                   className="form-input"
                   style={{ paddingLeft: '34px', fontSize: '12px', height: '38px' }}
                 />
@@ -440,243 +496,306 @@ export default function DateWiseCaseSearch() {
 {/* ================= VIEW 2: EXACT PDF SPECIFICATION CARD VIEW ================= */ }
 {
   viewMode === 'pdf' && (
-    <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '2px solid #0f172a', padding: '24px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
-      {/* Advocate Letterhead Header (matching Image 2) */}
+    <div className="panel pdf-sheet-panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1.5px solid #0f172a', padding: '12px 16px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
+      {/* Advocate Letterhead Header (Compact & Print-Safe Logos) */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '16px',
-          paddingBottom: '14px',
-          marginBottom: '14px',
+          gap: '10px',
+          paddingBottom: '6px',
+          marginBottom: '5px',
           borderBottom: '2px solid #0f172a',
         }}
       >
         <div
           style={{
-            width: '68px',
-            height: '68px',
+            width: '50px',
+            height: '50px',
             borderRadius: '50%',
-            background: '#0f172a',
+            backgroundColor: '#0f172a',
             color: '#ffffff',
-            border: '3px double #ffffff',
-            outline: '2px solid #0f172a',
+            border: '2px solid #0f172a',
+            boxShadow: 'inset 0 0 0 2px #ffffff',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
+            WebkitPrintColorAdjust: 'exact',
+            printColorAdjust: 'exact',
           }}
         >
-          <Scale size={24} strokeWidth={2.2} />
-          <span style={{ fontSize: '8px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px' }}>ADVOCATE</span>
+          <Scale size={18} strokeWidth={2.2} color="#ffffff" />
+          <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
         </div>
 
         <div style={{ textAlign: 'center', flex: 1 }}>
-          <div style={{ fontSize: '22px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.2px', textDecoration: 'underline', textUnderlineOffset: '4px' }}>
+          <div style={{ fontSize: '18px', fontWeight: '900', color: '#0f172a', letterSpacing: '1px', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
             ANUPAM MAITY
           </div>
-          <div style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', marginTop: '3px', letterSpacing: '0.8px' }}>
-            ADVOCATE
+          <div style={{ fontSize: '11px', fontWeight: '800', color: '#0f172a', marginTop: '1px', letterSpacing: '0.6px' }}>
+            ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION · CONTAI :: PURBA MEDINIPUR
           </div>
-          <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#1e293b', marginTop: '2px' }}>
-            CONTAI CRIMINAL BAR ASSOCIATION
-          </div>
-          <div style={{ fontSize: '12px', fontWeight: '600', color: '#334155' }}>
-            CONTAI :: PURBA MEDINIPUR
-          </div>
-          <div style={{ fontSize: '12px', fontWeight: '700', color: '#0f172a', marginTop: '2px' }}>
+          <div style={{ fontSize: '10.5px', fontWeight: '700', color: '#0f172a', marginTop: '1px' }}>
             PHONE NO: {OFFICE.phone}
           </div>
         </div>
 
         <div
           style={{
-            width: '68px',
-            height: '68px',
+            width: '50px',
+            height: '50px',
             borderRadius: '50%',
-            background: '#0f172a',
+            backgroundColor: '#0f172a',
             color: '#ffffff',
-            border: '3px double #ffffff',
-            outline: '2px solid #0f172a',
+            border: '2px solid #0f172a',
+            boxShadow: 'inset 0 0 0 2px #ffffff',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
             justifyContent: 'center',
             flexShrink: 0,
+            WebkitPrintColorAdjust: 'exact',
+            printColorAdjust: 'exact',
           }}
         >
-          <Scale size={24} strokeWidth={2.2} />
-          <span style={{ fontSize: '8px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px' }}>ADVOCATE</span>
+          <Scale size={18} strokeWidth={2.2} color="#ffffff" />
+          <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
         </div>
       </div>
 
-      <div style={{ background: '#dc2626', color: '#ffffff', padding: '7px 16px', textAlign: 'center', fontWeight: '900', fontSize: '15px', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '16px' }}>
-        DATE WISE CASE SEARCHING
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', fontWeight: '700', fontSize: '13px', color: '#0f172a', marginBottom: '18px', borderBottom: '1px solid #e2e8f0', paddingBottom: '8px' }}>
-        <span>Listing Date: <u>{selectedDate || 'All Registered Dates'}</u></span>
-        <span>Total Hearings: <u>{filteredRecords.length}</u></span>
+      {/* 2-Row Column Header Strip (Matches Reference Register Format) */}
+      <div style={{ borderBottom: '1.5px solid #0f172a', paddingBottom: '3px', marginBottom: '2px', fontSize: '10px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1.15fr 1.1fr 1.25fr 1.15fr', gap: '6px', marginBottom: '1px' }}>
+          <span>CASE NO</span>
+          <span>PS CASE</span>
+          <span>COURT NAME</span>
+          <span>V/S NAME</span>
+          <span>FOR</span>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: '1.35fr 1.55fr 2.2fr', gap: '6px' }}>
+          <span style={{ paddingLeft: '24px' }}>LC NAME</span>
+          <span>DATE</span>
+          <span>PhoneNo:</span>
+        </div>
       </div>
 
       {filteredRecords.length === 0 ? (
-        <div style={{ textAlign: 'center', padding: '40px 20px', color: '#64748b' }}>
+        <div style={{ textAlign: 'center', padding: '36px 20px', color: '#64748b' }}>
           <AlertCircle size={24} style={{ margin: '0 auto 8px', display: 'block', color: '#94a3b8' }} />
           No court case records found matching this date range.
         </div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {filteredRecords.map((rec, idx) => (
-            <div
-              key={rec.id || idx}
-              style={{
-                border: '1.5px solid #0f172a',
-                borderRadius: '4px',
-                padding: '14px 16px',
-                background: '#ffffff',
-              }}
-            >
-              {/* Row 1: Header Row */}
+        <div>
+          {paginatedPdfRecords.map((rec, idx) => {
+            const serialNo = (safePdfPage - 1) * PDF_PAGE_SIZE + idx + 1
+            return (
               <div
+                key={rec.id || serialNo}
                 style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.6fr 1.1fr 1.2fr 1.5fr 1.2fr',
-                  gap: '12px',
-                  borderBottom: '1px dashed #cbd5e1',
-                  paddingBottom: '8px',
-                  fontSize: '12.5px',
-                  alignItems: 'baseline',
+                  borderBottom: '2px solid #0f172a',
+                  padding: '4px 0',
+                  background: '#ffffff',
+                  breakInside: 'avoid',
+                  pageBreakInside: 'avoid',
+                  fontSize: '10px',
+                  lineHeight: '1.25',
+                  color: '#0f172a',
                 }}
               >
-                <div>
-                  <strong>{idx + 1}. Name :</strong>{' '}
-                  <span style={{ fontWeight: '700', color: '#0f172a' }}>{rec.clientName}</span>
-                </div>
-                <div>
-                  <strong>Client ID:</strong>{' '}
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      border: '2px solid #1d4ed8',
-                      borderRadius: '3px',
-                      padding: '0 8px',
-                      fontWeight: '800',
-                      color: '#1e40af',
-                      background: '#eff6ff',
-                    }}
-                  >
-                    {rec.clientId}
-                  </span>
-                </div>
-                <div>
-                  <strong>Mob. No. :</strong>{' '}
-                  <span style={{ fontWeight: '600', color: '#0f172a' }}>{rec.phone}</span>
-                </div>
-                <div>
-                  <strong>Court Name :</strong>{' '}
-                  <span style={{ fontWeight: '600', color: '#0f172a' }}>{rec.courtName}</span>
-                </div>
-                <div>
-                  <strong>Due Date:</strong>{' '}
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      background: '#dc2626',
-                      color: '#ffffff',
-                      padding: '2px 9px',
-                      borderRadius: '3px',
-                      fontWeight: '800',
-                    }}
-                  >
-                    {rec.appearanceDate}
-                  </span>
-                </div>
-              </div>
-
-              {/* Row 2: Supplementary Info */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: '1.5fr 1.5fr 1.5fr',
-                  gap: '12px',
-                  paddingTop: '8px',
-                  paddingBottom: '8px',
-                  borderBottom: '1px dashed #f1f5f9',
-                  fontSize: '12px',
-                  color: '#475569',
-                }}
-              >
-                <div>
-                  <strong>Case Number:</strong>{' '}
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      background: '#fde047',
-                      border: '1px solid #eab308',
-                      color: '#0f172a',
-                      padding: '1px 8px',
-                      borderRadius: '3px',
-                      fontWeight: '800',
-                    }}
-                  >
-                    {rec.caseNumber}
-                  </span>
-                </div>
-                <div>
-                  <strong>Contract:</strong>{' '}
-                  <span
-                    style={{
-                      display: 'inline-block',
-                      background: '#ede9fe',
-                      border: '1.5px solid #7c3aed',
-                      color: '#5b21b6',
-                      padding: '1px 9px',
-                      borderRadius: '3px',
-                      fontWeight: '800',
-                    }}
-                  >
-                    {rec.caseId || '—'}
-                  </span>
-                </div>
-                <div>
-                  <strong>Other Case No:</strong>{' '}
-                  <span style={{ color: '#0f172a' }}>{rec.otherCaseNumber}</span>
-                </div>
-              </div>
-
-              {/* Row 3: For / Purpose of Hearing */}
-              <div style={{ paddingTop: '8px', fontSize: '12.5px', display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <strong style={{ minWidth: '55px', color: '#0f172a' }}>For :</strong>
-                <span
+                {/* Line 1: CASE NO (Yellow) | PS CASE | COURT NAME | V/S NAME | FOR (Blue) */}
+                <div
                   style={{
-                    display: 'inline-block',
-                    background: '#1d4ed8',
-                    color: '#ffffff',
-                    padding: '2px 10px',
-                    borderRadius: '2px',
-                    lineHeight: '1.4',
-                    wordBreak: 'break-word',
-                    whiteSpace: 'normal',
+                    display: 'grid',
+                    gridTemplateColumns: '1.05fr 1.15fr 1.1fr 1.25fr 1.15fr',
+                    gap: '6px',
+                    alignItems: 'center',
                     fontWeight: '700',
-                    letterSpacing: '0.3px',
+                    marginBottom: '2px',
                   }}
                 >
-                  {rec.purpose}
-                </span>
+                  <div>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        backgroundColor: '#fde047',
+                        border: '1px solid #eab308',
+                        color: '#0f172a',
+                        padding: '0 5px',
+                        borderRadius: '2px',
+                        fontWeight: '800',
+                        WebkitPrintColorAdjust: 'exact',
+                        printColorAdjust: 'exact',
+                      }}
+                    >
+                      {rec.caseNumber || '—'}
+                    </span>
+                  </div>
+                  <div style={{ fontWeight: '600' }}>{rec.psCaseNumber || rec.otherCaseNumber || '—'}</div>
+                  <div style={{ fontWeight: '600' }}>{rec.courtName || '—'}</div>
+                  <div style={{ fontWeight: '600' }}>{rec.vsName || '—'}</div>
+                  <div>
+                    <span
+                      style={{
+                        display: 'inline-block',
+                        backgroundColor: '#1d4ed8',
+                        color: '#ffffff',
+                        padding: '1px 6px',
+                        borderRadius: '2px',
+                        fontSize: '9.5px',
+                        fontWeight: '800',
+                        letterSpacing: '0.2px',
+                        textTransform: 'uppercase',
+                        WebkitPrintColorAdjust: 'exact',
+                        printColorAdjust: 'exact',
+                      }}
+                    >
+                      {rec.purpose || 'HEARING'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Line 2: Boxed Blue Client ID + Client Name */}
+                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '7px', paddingLeft: '54px', marginBottom: '2px' }}>
+                  <span
+                    style={{
+                      display: 'inline-block',
+                      border: '1.5px solid #1d4ed8',
+                      backgroundColor: '#eff6ff',
+                      color: '#1e40af',
+                      borderRadius: '2px',
+                      padding: '0 6px',
+                      fontWeight: '800',
+                      fontSize: '10px',
+                      minWidth: '42px',
+                      textAlign: 'center',
+                      flexShrink: 0,
+                      WebkitPrintColorAdjust: 'exact',
+                      printColorAdjust: 'exact',
+                    }}
+                  >
+                    {rec.clientId || '—'}
+                  </span>
+                  <span style={{ fontWeight: '700', lineHeight: '1.25' }}>
+                    {rec.clientName || '—'}
+                  </span>
+                </div>
+
+                {/* Line 3: LC NAME | DATE | PhoneNo + Red DUE DATE badge */}
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: '1.35fr 1.55fr 2.2fr',
+                    gap: '6px',
+                    alignItems: 'start',
+                    marginBottom: '1px',
+                  }}
+                >
+                  <div style={{ paddingLeft: '24px', fontWeight: '600' }}>{rec.lcName || '—'}</div>
+                  <div style={{ fontWeight: '600' }}>{rec.appearanceDate || '—'}</div>
+                  <div>
+                    <div style={{ fontWeight: '600', lineHeight: '1.25', wordBreak: 'break-word' }}>
+                      {rec.phone || '—'}
+                    </div>
+                    <div style={{ marginTop: '1px' }}>
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          backgroundColor: '#dc2626',
+                          color: '#ffffff',
+                          padding: '0 6px',
+                          borderRadius: '2px',
+                          fontSize: '9px',
+                          fontWeight: '800',
+                          letterSpacing: '0.3px',
+                          WebkitPrintColorAdjust: 'exact',
+                          printColorAdjust: 'exact',
+                        }}
+                      >
+                        DUE DATE:
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Line 4: Ref Name & Ref Ph No (Inline Aligned) */}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    gap: '12px',
+                    fontSize: '9.8px',
+                    color: '#1e293b',
+                  }}
+                >
+                  <div>
+                    <strong style={{ marginRight: '6px' }}>Ref Name:</strong>
+                    <span style={{ fontWeight: '600' }}>{rec.referenceName || ''}</span>
+                  </div>
+                  <div style={{ minWidth: '180px', textAlign: 'left' }}>
+                    <strong style={{ marginRight: '6px' }}>Ref Ph No:</strong>
+                    <span style={{ fontWeight: '600' }}>{rec.referencePhone || ''}</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            )
+          })}
+        </div>
+      )}
+
+      {/* PDF Pagination Bar (Hidden on Print) */}
+      {filteredRecords.length > PDF_PAGE_SIZE && (
+        <div
+          className="no-print"
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginTop: '14px',
+            paddingTop: '12px',
+            borderTop: '1px solid #e2e8f0',
+            gap: '12px',
+            flexWrap: 'wrap',
+          }}
+        >
+          <span style={{ fontSize: '12px', color: '#475569', fontWeight: '600' }}>
+            Showing {(safePdfPage - 1) * PDF_PAGE_SIZE + 1}–{Math.min(safePdfPage * PDF_PAGE_SIZE, filteredRecords.length)} of {filteredRecords.length} entries (10 per page)
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={safePdfPage <= 1}
+              onClick={() => setPdfPage((p) => Math.max(1, p - 1))}
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+            >
+              Previous
+            </button>
+            <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#0f172a', padding: '0 6px' }}>
+              Page {safePdfPage} / {totalPdfPages}
+            </span>
+            <button
+              type="button"
+              className="btn-secondary"
+              disabled={safePdfPage >= totalPdfPages}
+              onClick={() => setPdfPage((p) => Math.min(totalPdfPages, p + 1))}
+              style={{ padding: '6px 12px', fontSize: '12px' }}
+            >
+              Next
+            </button>
+          </div>
         </div>
       )}
 
       {/* Chambers Footer */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '36px', paddingTop: '16px', borderTop: '1px solid #0f172a' }}>
-        <div style={{ fontSize: '11px', color: '#64748b' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '6px', borderTop: '1px solid #0f172a' }}>
+        <div style={{ fontSize: '10.5px', color: '#64748b' }}>
           <strong>{OFFICE.name}</strong> · {OFFICE.address}
         </div>
-        <div style={{ fontSize: '11px', fontWeight: '700', color: '#0f172a' }}>
+        <div style={{ fontSize: '10.5px', fontWeight: '700', color: '#0f172a' }}>
           Advocate Chambers Judicial Diary
         </div>
       </div>

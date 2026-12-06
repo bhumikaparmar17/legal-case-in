@@ -1627,7 +1627,16 @@ export function deleteAnnouncement(id) {
 }
 
 export function resetAnnouncements() {
+  const existing = getAnnouncements()
+  existing.forEach((a) => {
+    if (a && a.id) {
+      api.deleteAnnouncement(a.id).catch((e) => console.warn('MySQL resetAnnouncements delete sync:', e.message))
+    }
+  })
   writeStorage(ANNOUNCEMENTS_KEY, SEED_ANNOUNCEMENTS)
+  SEED_ANNOUNCEMENTS.forEach((notice) => {
+    api.createAnnouncement(notice).catch((e) => console.warn('MySQL resetAnnouncements seed sync:', e.message))
+  })
   return SEED_ANNOUNCEMENTS
 }
 

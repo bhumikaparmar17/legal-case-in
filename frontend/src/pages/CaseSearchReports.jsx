@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import { getCases, onStorageUpdate, getPaymentsByCaseId } from '../services/storageService.js'
+import { api } from '../services/api.js'
 import './management.css'
 
 export default function CaseSearchReports() {
@@ -29,6 +30,9 @@ export default function CaseSearchReports() {
   const [filters, setFilters] = useState(initialFilters)
 
   useEffect(() => {
+    api.getCases().then((data) => {
+      if (Array.isArray(data)) setCases(data)
+    }).catch(() => {})
     return onStorageUpdate(() => {
       setCases(getCases())
     })

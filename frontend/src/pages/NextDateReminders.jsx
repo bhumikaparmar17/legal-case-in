@@ -4,12 +4,12 @@ import {
   CalendarClock, Calendar, MessageSquare, Send, CheckCircle2,
   AlertCircle, ArrowLeft, ChevronRight, Search, Phone, User,
   Building2, Hash, Copy, Check, Clock, AlertTriangle, Printer,
-  Plus, Edit3, X, Save, RotateCcw, Scale, FileText, ChevronDown
+  Plus, Edit3, Trash2, RefreshCw, X, Save, RotateCcw, Scale, FileText, ChevronDown
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
-  getCases, getClients, saveCase, updateCase,
+  getCases, getClients, saveCase, updateCase, deleteCase,
   getReminders, saveAppearance, onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
@@ -22,6 +22,8 @@ export default function NextDateReminders() {
   const [reminders, setReminders] = useState(() => getReminders())
   const [activeFilter, setActiveFilter] = useState('all') // 'today' | 'upcoming' | 'overdue' | 'all'
   const [search, setSearch] = useState('')
+  const [searchMode, setSearchMode] = useState('all') // 'all' | 'clientId' | 'caseNumber'
+  const [isRefreshing, setIsRefreshing] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [toast, setToast] = useState(null)
@@ -30,13 +32,17 @@ export default function NextDateReminders() {
   // ---------------- Section 6: Date-Wise Case List States ----------------
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
+  const [dateListPage, setDateListPage] = useState(1)
+  const [dateListPageSize, setDateListPageSize] = useState(50)
 
   // ---------------- Section 4: + New Entry Modal States ----------------
   const [showNewEntryModal, setShowNewEntryModal] = useState(false)
   const [newEntrySearchQuery, setNewEntrySearchQuery] = useState('')
   const [showCaseSelectorDropdown, setShowCaseSelectorDropdown] = useState(false)
+  const [showCaseNumberDropdown, setShowCaseNumberDropdown] = useState(false)
   const initialNewEntryForm = {
     caseId: '',
+    isExistingClient: false,
     clientId: '',
     clientName: '',
     phone: '',
@@ -71,6 +77,9 @@ export default function NextDateReminders() {
   const [newNextDate, setNewNextDate] = useState('')
   const [newPurpose, setNewPurpose] = useState('')
 
+  // Delete Confirmation Modal
+  const [deleteConfirmCase, setDeleteConfirmCase] = useState(null)
+
   useEffect(() => {
     // Live API fetch on mount -> registered in Network tab
     api.getCases().then((data) => {
@@ -104,28 +113,53 @@ export default function NextDateReminders() {
   const todayStr = new Date().toISOString().split('T')[0]
 
   // Classify cases by appearance date
-  const todayCases = cases.filter((c) => c.nextDate === todayStr)
-  const upcomingCases = cases.filter((c) => c.nextDate && c.nextDate > todayStr).sort((a, b) => a.nextDate.localeCompare(b.nextDate))
-  const overdueCases = cases.filter((c) => c.nextDate && c.nextDate < todayStr).sort((a, b) => b.nextDate.localeCompare(a.nextDate))
+  const todayCases = useMemo(() => cases.filter((c) => c.nextDate === todayStr), [cases, todayStr])
+  const upcomingCases = useMemo(
+    () => cases.filter((c) => c.nextDate && c.nextDate > todayStr).sort((a, b) => a.nextDate.localeCompare(b.nextDate)),
+    [cases, todayStr]
+  )
+  const overdueCases = useMemo(
+    () => cases.filter((c) => c.nextDate && c.nextDate < todayStr).sort((a, b) => b.nextDate.localeCompare(a.nextDate)),
+    [cases, todayStr]
+  )
 
-  let displayedCases = cases
-  if (activeFilter === 'today') displayedCases = todayCases
-  else if (activeFilter === 'upcoming') displayedCases = upcomingCases
-  else if (activeFilter === 'overdue') displayedCases = overdueCases
+  const displayedCases = useMemo(() => {
+    if (activeFilter === 'today') return todayCases
+    if (activeFilter === 'upcoming') return upcomingCases
+    if (activeFilter === 'overdue') return overdueCases
+    return cases
+  }, [activeFilter, todayCases, upcomingCases, overdueCases, cases])
 
-  const filteredCases = displayedCases.filter((c) => {
-    const q = search.toLowerCase()
+  const matchesSearchQuery = (c, q, mode) => {
+    if (!q) return true
+    if (mode === 'clientId') {
+      return c.clientId !== undefined && c.clientId !== null && String(c.clientId).toLowerCase().includes(q)
+    }
+    if (mode === 'caseNumber') {
+      return (
+        (c.caseNumber && c.caseNumber.toLowerCase().includes(q)) ||
+        (c.caseNo && c.caseNo.toLowerCase().includes(q))
+      )
+    }
     return (
+      (c.clientId !== undefined && c.clientId !== null && String(c.clientId).toLowerCase().includes(q)) ||
       (c.clientName && c.clientName.toLowerCase().includes(q)) ||
       (c.caseNumber && c.caseNumber.toLowerCase().includes(q)) ||
+      (c.caseNo && c.caseNo.toLowerCase().includes(q)) ||
       (c.courtName && c.courtName.toLowerCase().includes(q)) ||
       (c.phone && c.phone.includes(q)) ||
-      (c.id && c.id.toLowerCase().includes(q)) ||
+      (c.id && String(c.id).toLowerCase().includes(q)) ||
       (c.purpose && c.purpose.toLowerCase().includes(q)) ||
       (c.ppName && c.ppName.toLowerCase().includes(q)) ||
       (c.psCaseNumber && c.psCaseNumber.toLowerCase().includes(q))
     )
-  })
+  }
+
+  const filteredCases = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return displayedCases
+    return displayedCases.filter((c) => matchesSearchQuery(c, q, searchMode))
+  }, [displayedCases, search, searchMode])
 
   const paginatedCases = useMemo(() => {
     return filteredCases.slice((currentPage - 1) * pageSize, currentPage * pageSize)
@@ -265,26 +299,162 @@ export default function NextDateReminders() {
 
   // ---------------- Section 4: + New Entry Form Handlers ----------------
   const handleSelectCaseForNewEntry = (cs) => {
+    const clientPool = clients.length > 0 ? clients : getClients()
+    const matchedClient = clientPool.find(
+      (c) => String(c.id).toLowerCase() === String(cs.clientId || '').toLowerCase()
+    )
+    const caseNoVal = cs.caseNumber || cs.caseNo || ''
+    const psCaseVal = cs.psCaseNumber || cs.psCaseNo || cs.otherCaseNumber || ''
+    const purposeVal = cs.nextFor || cs.caseFor || cs.for || cs.purpose || 'Court appearance'
     setNewEntryForm({
       caseId: cs.id,
-      clientId: cs.clientId || 'CL-1001',
-      clientName: cs.clientName || '',
-      phone: cs.phone || '',
-      caseNumber: cs.caseNumber || '',
-      psCaseNumber: cs.psCaseNumber || cs.otherCaseNumber || '',
+      isExistingClient: true,
+      clientId: cs.clientId || matchedClient?.id || 'CL-1001',
+      clientName: cs.clientName || matchedClient?.name || '',
+      phone: cs.phone || matchedClient?.phone || '',
+      caseNumber: caseNoVal,
+      psCaseNumber: psCaseVal,
       courtName: cs.courtName || '',
-      underSection: cs.underSection || '',
+      underSection: cs.underSection || cs.us || '',
       nextDate: cs.nextDate || new Date().toISOString().split('T')[0],
-      purpose: cs.purpose || 'Court appearance',
+      purpose: purposeVal,
       ppName: cs.ppName || '',
-      lc: cs.lc || '',
+      lc: cs.lc || cs.lcName || '',
       tcc: cs.tcc || '',
-      notes: cs.notes || '',
+      notes: cs.notes || cs.caseDetails || '',
     })
     setNewEntryErrors({})
     setNewEntrySearchQuery('')
     setShowCaseSelectorDropdown(false)
-    showToast('info', `Populated details from Case ${cs.caseNumber} (${cs.clientName})`)
+    showToast('info', `Populated details from ${caseNoVal ? `Case ${caseNoVal}` : `Client ${cs.clientId || ''}`} (${cs.clientName || matchedClient?.name || ''})`)
+  }
+
+  const handleClientIdAutoFill = (rawId) => {
+    const trimmed = String(rawId || '').trim()
+    if (!trimmed) {
+      setNewEntryForm((p) => ({
+        ...p,
+        clientId: rawId,
+        caseId: '',
+        isExistingClient: false,
+      }))
+      return
+    }
+
+    const lower = trimmed.toLowerCase()
+    const clientPool = clients.length > 0 ? clients : getClients()
+    const casePool = cases.length > 0 ? cases : getCases()
+    const matchedClient = clientPool.find(
+      (c) => String(c.id || '').trim().toLowerCase() === lower
+    )
+    const matchedCase = casePool.find(
+      (cs) => String(cs.clientId || '').trim().toLowerCase() === lower
+    )
+
+    if (matchedCase) {
+      const caseNoVal = matchedCase.caseNumber || matchedCase.caseNo || ''
+      const psCaseVal = matchedCase.psCaseNumber || matchedCase.psCaseNo || matchedCase.otherCaseNumber || ''
+      const purposeVal = matchedCase.nextFor || matchedCase.caseFor || matchedCase.for || matchedCase.purpose || 'Court appearance'
+      setNewEntryForm((p) => ({
+        ...p,
+        caseId: matchedCase.id,
+        isExistingClient: true,
+        clientId: rawId,
+        clientName: matchedCase.clientName || matchedClient?.name || '',
+        phone: matchedCase.phone || matchedClient?.phone || '',
+        caseNumber: caseNoVal,
+        psCaseNumber: psCaseVal,
+        courtName: matchedCase.courtName || '',
+        underSection: matchedCase.underSection || matchedCase.us || '',
+        nextDate: matchedCase.nextDate || new Date().toISOString().split('T')[0],
+        purpose: purposeVal,
+        ppName: matchedCase.ppName || '',
+        lc: matchedCase.lc || matchedCase.lcName || '',
+        tcc: matchedCase.tcc || '',
+        notes: matchedCase.notes || matchedCase.caseDetails || '',
+      }))
+      setNewEntryErrors({})
+      return
+    }
+
+    if (matchedClient) {
+      setNewEntryForm((p) => ({
+        ...p,
+        caseId: '',
+        isExistingClient: true,
+        clientId: rawId,
+        clientName: matchedClient.name || '',
+        phone: matchedClient.phone || '',
+      }))
+      setNewEntryErrors({})
+      return
+    }
+
+    setNewEntryForm((p) => ({
+      ...p,
+      clientId: rawId,
+      caseId: '',
+      isExistingClient: false,
+    }))
+  }
+
+  const handleConfirmDeleteSchedule = (e) => {
+    e.preventDefault()
+    if (!deleteConfirmCase) return
+    const label = deleteConfirmCase.caseNumber || deleteConfirmCase.caseNo || `Entry #${deleteConfirmCase.id}`
+    try {
+      deleteCase(deleteConfirmCase.id)
+      setCases(getCases())
+      if (actionCase && String(actionCase.id) === String(deleteConfirmCase.id)) {
+        setActionCase(null)
+      }
+      setDeleteConfirmCase(null)
+      showToast('success', `Deleted schedule entry "${label}"!`)
+    } catch (err) {
+      showToast('error', err.message || 'Failed to delete schedule entry.')
+    }
+  }
+
+  const handleClearNextDateOnly = () => {
+    if (!deleteConfirmCase) return
+    const label = deleteConfirmCase.caseNumber || deleteConfirmCase.caseNo || `Entry #${deleteConfirmCase.id}`
+    try {
+      const updated = updateCase(deleteConfirmCase.id, {
+        nextDate: '',
+      })
+      setCases(getCases())
+      if (actionCase && String(actionCase.id) === String(deleteConfirmCase.id)) {
+        setActionCase(updated)
+      }
+      setDeleteConfirmCase(null)
+      showToast('success', `Cleared appearance date for "${label}" (Case Master record kept)!`)
+    } catch (err) {
+      showToast('error', err.message || 'Failed to clear appearance date.')
+    }
+  }
+
+  const handleRefreshRecords = async () => {
+    setIsRefreshing(true)
+    setSearch('')
+    setSearchMode('all')
+    setDateFrom('')
+    setDateTo('')
+    setActiveFilter('all')
+    setCurrentPage(1)
+    setDateListPage(1)
+    try {
+      const [freshCases, freshClients] = await Promise.all([
+        api.getCases().catch(() => null),
+        api.getClients().catch(() => null),
+      ])
+      if (Array.isArray(freshCases)) setCases(freshCases)
+      else setCases(getCases())
+      if (Array.isArray(freshClients)) setClients(freshClients)
+      else setClients(getClients())
+      showToast('success', 'Records refreshed from database!')
+    } finally {
+      setIsRefreshing(false)
+    }
   }
 
   const handleSaveNewEntry = (e) => {
@@ -311,10 +481,12 @@ export default function NextDateReminders() {
       let finalClientId = targetCase ? targetCase.clientId : (newEntryForm.clientId || 'CL-1001')
 
       if (targetCase) {
-        // Update existing case - preserve history, do not duplicate
+        // Update existing case - preserve registered client name & phone
+        const lockedClientName = newEntryForm.caseId ? (targetCase.clientName || newEntryForm.clientName) : newEntryForm.clientName
+        const lockedPhone = newEntryForm.caseId ? (targetCase.phone ?? newEntryForm.phone) : newEntryForm.phone
         updateCase(targetCase.id, {
-          clientName: newEntryForm.clientName,
-          phone: newEntryForm.phone,
+          clientName: lockedClientName,
+          phone: lockedPhone,
           caseNumber: newEntryForm.caseNumber,
           courtName: newEntryForm.courtName,
           nextDate: newEntryForm.nextDate,
@@ -364,25 +536,52 @@ export default function NextDateReminders() {
   // ---------------- Section 6: Date-Wise Case List Filtering ----------------
   const dateRangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo)
 
-  const dateFilteredCases = cases.filter((cs) => {
-    if (dateRangeInvalid) return false
-    if (dateFrom && (!cs.nextDate || cs.nextDate < dateFrom)) return false
-    if (dateTo && (!cs.nextDate || cs.nextDate > dateTo)) return false
-    if (search) {
-      const q = search.toLowerCase()
-      const matches =
-        (cs.clientName && cs.clientName.toLowerCase().includes(q)) ||
-        (cs.caseNumber && cs.caseNumber.toLowerCase().includes(q)) ||
-        (cs.courtName && cs.courtName.toLowerCase().includes(q)) ||
-        (cs.phone && cs.phone.includes(q)) ||
-        (cs.id && cs.id.toLowerCase().includes(q)) ||
-        (cs.purpose && cs.purpose.toLowerCase().includes(q)) ||
-        (cs.ppName && cs.ppName.toLowerCase().includes(q)) ||
-        (cs.psCaseNumber && cs.psCaseNumber.toLowerCase().includes(q))
-      if (!matches) return false
-    }
-    return true
-  }).sort((a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''))
+  const dateFilteredCases = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return cases
+      .filter((cs) => {
+        if (dateRangeInvalid) return false
+        if (dateFrom && (!cs.nextDate || cs.nextDate < dateFrom)) return false
+        if (dateTo && (!cs.nextDate || cs.nextDate > dateTo)) return false
+        if (q && !matchesSearchQuery(cs, q, searchMode)) return false
+        return true
+      })
+      .sort((a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''))
+  }, [cases, dateRangeInvalid, dateFrom, dateTo, search, searchMode])
+
+  const totalDatePages = Math.max(1, Math.ceil(dateFilteredCases.length / dateListPageSize))
+  const safeDateListPage = Math.min(dateListPage, totalDatePages)
+
+  const paginatedDateFilteredCases = useMemo(() => {
+    return dateFilteredCases.slice((safeDateListPage - 1) * dateListPageSize, safeDateListPage * dateListPageSize)
+  }, [dateFilteredCases, safeDateListPage, dateListPageSize])
+
+  const matchedNewEntryCases = useMemo(() => {
+    if (!showCaseSelectorDropdown) return []
+    const q = (newEntrySearchQuery || '').trim().toLowerCase()
+    return cases
+      .filter((cs) => {
+        const cNo = (cs.caseNumber || cs.caseNo || '').toLowerCase()
+        return (
+          !q ||
+          cs.clientName?.toLowerCase().includes(q) ||
+          String(cs.clientId || '').toLowerCase().includes(q) ||
+          cNo.includes(q) ||
+          cs.courtName?.toLowerCase().includes(q)
+        )
+      })
+      .slice(0, 40)
+  }, [cases, newEntrySearchQuery, showCaseSelectorDropdown])
+
+  const clientCasesForSelectedId = useMemo(() => {
+    const enteredId = String(newEntryForm.clientId || '').trim().toLowerCase()
+    if (!enteredId) return []
+    return cases.filter(
+      (cs) => String(cs.clientId || '').trim().toLowerCase() === enteredId
+    )
+  }, [cases, newEntryForm.clientId])
+
+  const isRegisteredClientLocked = Boolean(newEntryForm.caseId || newEntryForm.isExistingClient)
 
   return (
     <>
@@ -449,7 +648,7 @@ export default function NextDateReminders() {
           )}
 
           {/* 4 Interactive Filter Tabs Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginBottom: '16px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', marginBottom: '12px' }}>
             <button
               type="button"
               className="panel"
@@ -544,25 +743,62 @@ export default function NextDateReminders() {
           </div>
 
           {/* Search Bar */}
-          <div className="panel" style={{ padding: '12px 16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px' }}>
-            <div style={{ position: 'relative' }}>
-              <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
-              <input
-                type="text"
-                placeholder="Search by client name, mobile number, case no, court, PP Name, or hearing reason..."
-                value={search}
+          <div className="panel" style={{ padding: '10px 14px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <select
+                value={searchMode}
                 onChange={(e) => {
-                  setSearch(e.target.value)
+                  setSearchMode(e.target.value)
                   setCurrentPage(1)
+                  setDateListPage(1)
                 }}
                 className="form-input"
-                style={{ paddingLeft: '32px' }}
-              />
+                style={{ width: '140px', fontWeight: '600', fontSize: '12.5px', cursor: 'pointer', background: '#f8fafc' }}
+                title="Choose search filter type"
+              >
+                <option value="all">All Fields</option>
+                <option value="clientId">Client ID</option>
+                <option value="caseNumber">Case No.</option>
+              </select>
+
+              <div style={{ position: 'relative', flex: 1, minWidth: '220px' }}>
+                <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
+                <input
+                  type="text"
+                  placeholder={
+                    searchMode === 'clientId'
+                      ? 'Enter Client ID (e.g. 1604)...'
+                      : searchMode === 'caseNumber'
+                        ? 'Enter Case Number (e.g. CR-234/456)...'
+                        : 'Search by Client ID, Case No., client name, mobile number, court, PP Name...'
+                  }
+                  value={search}
+                  onChange={(e) => {
+                    setSearch(e.target.value)
+                    setCurrentPage(1)
+                    setDateListPage(1)
+                  }}
+                  className="form-input"
+                  style={{ paddingLeft: '32px' }}
+                />
+              </div>
+
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={handleRefreshRecords}
+                disabled={isRefreshing}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '8px 12px', fontWeight: '600', whiteSpace: 'nowrap' }}
+                title="Clear filters & refresh live records"
+              >
+                <RefreshCw size={14} />
+                <span>{isRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+              </button>
             </div>
           </div>
 
           {/* ---------------- Section 6: Date-Wise Case List (Directly Below Search Bar) ---------------- */}
-          <section className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1.5px solid #cbd5e1', marginBottom: '20px', overflow: 'hidden' }}>
+          <section className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1.5px solid #cbd5e1', marginBottom: '14px', overflow: 'hidden' }}>
             <div className="panel-card-head" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
               <div className="pch-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                 <span className="pch-dot" style={{ background: '#2563eb' }} />
@@ -628,7 +864,7 @@ export default function NextDateReminders() {
                     <th style={{ width: '115px' }}>APPEARANCE DATE</th>
                     <th>PP NAME</th>
                     <th>FOR / PURPOSE</th>
-                    <th style={{ width: '130px', textAlign: 'center' }}>ACTIONS</th>
+                    <th style={{ width: '165px', textAlign: 'center' }}>ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -640,45 +876,65 @@ export default function NextDateReminders() {
                       </td>
                     </tr>
                   ) : (
-                    dateFilteredCases.map((cs, idx) => (
+                    paginatedDateFilteredCases.map((cs, idx) => (
                       <tr key={cs.id} className="table-row-clickable" onClick={() => handleOpenReminderAction(cs)}>
-                        <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>
-                          {idx + 1}
+                        <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b', padding: '5px 6px' }}>
+                          {(safeDateListPage - 1) * dateListPageSize + idx + 1}
                         </td>
-                        <td>
-                          <strong className="primary-text">{cs.caseNumber}</strong>
-                          <small className="muted-subtext">{cs.id}</small>
+                        <td style={{ maxWidth: '140px', padding: '5px 8px' }}>
+                          <strong className="primary-text" style={{ display: 'block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.caseNumber}>
+                            {cs.caseNumber}
+                          </strong>
+                          <small className="muted-subtext" style={{ display: 'block', fontSize: '10.5px' }}>{cs.id}</small>
                         </td>
-                        <td>
-                          <span style={{ fontSize: '12px', color: '#334155' }}>
+                        <td style={{ maxWidth: '130px', padding: '5px 8px' }}>
+                          <span style={{ display: 'block', fontSize: '11.5px', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.psCaseNumber || cs.otherCaseNumber || '—'}>
                             {cs.psCaseNumber || cs.otherCaseNumber || '—'}
                           </span>
                         </td>
-                        <td>
-                          <span style={{ fontSize: '12px', fontWeight: '600', color: '#0f172a' }}>{cs.courtName}</span>
+                        <td style={{ maxWidth: '120px', padding: '5px 8px' }}>
+                          <span style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.courtName}>
+                            {cs.courtName}
+                          </span>
                         </td>
-                        <td>
-                          <strong className="primary-text">{cs.clientName}</strong>
-                          <small className="muted-subtext">{cs.phone || '—'}</small>
+                        <td style={{ maxWidth: '230px', padding: '5px 8px' }}>
+                          <strong className="primary-text" style={{ display: 'block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.clientName}>
+                            {cs.clientName}
+                          </strong>
+                          <small className="muted-subtext" style={{ display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.phone || '—'}>
+                            {cs.phone || '—'}
+                          </small>
                         </td>
-                        <td>
+                        <td style={{ whiteSpace: 'nowrap', padding: '5px 8px' }}>
                           <div className="hearing-date-badge">
                             <Calendar size={11} className="h-cal-ic" />
-                            <strong style={{ fontSize: '12px' }}>{cs.nextDate || 'Not Set'}</strong>
+                            <strong style={{ fontSize: '11.5px' }}>{cs.nextDate || 'Not Set'}</strong>
                           </div>
                         </td>
-                        <td>
-                          <span style={{ fontSize: '12px', color: '#1e40af', fontWeight: '600' }}>
+                        <td style={{ maxWidth: '130px', padding: '5px 8px' }}>
+                          <span style={{ display: 'block', fontSize: '11.5px', color: '#1e40af', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.ppName || '—'}>
                             {cs.ppName || '—'}
                           </span>
                         </td>
-                        <td>
-                          <span style={{ fontSize: '12px', color: '#475569' }}>
+                        <td style={{ maxWidth: '170px', padding: '5px 8px' }}>
+                          <span style={{ display: 'block', fontSize: '11.5px', color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.purpose || 'Court appearance'}>
                             {cs.purpose || 'Court appearance'}
                           </span>
                         </td>
-                        <td style={{ textAlign: 'center' }}>
+                        <td style={{ textAlign: 'center', padding: '5px 6px', whiteSpace: 'nowrap' }}>
                           <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              className="btn-icon-subtle"
+                              style={{ padding: '3px 6px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#2563eb', cursor: 'pointer', borderRadius: '4px' }}
+                              onClick={() => {
+                                handleSelectCaseForNewEntry(cs)
+                                setShowNewEntryModal(true)
+                              }}
+                              title="Edit Case Entry"
+                            >
+                              <Edit3 size={12} />
+                            </button>
                             <button
                               type="button"
                               className="btn-primary"
@@ -697,6 +953,15 @@ export default function NextDateReminders() {
                             >
                               <MessageSquare size={12} color="#16a34a" />
                             </button>
+                            <button
+                              type="button"
+                              className="btn-icon-subtle"
+                              style={{ padding: '3px 6px', background: '#fee2e2', border: '1px solid #fecaca', color: '#dc2626', cursor: 'pointer', borderRadius: '4px' }}
+                              onClick={() => setDeleteConfirmCase(cs)}
+                              title="Delete Case Schedule Entry"
+                            >
+                              <Trash2 size={12} color="#dc2626" />
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -705,6 +970,17 @@ export default function NextDateReminders() {
                 </tbody>
               </table>
             </div>
+
+            <Pagination
+              currentPage={safeDateListPage}
+              totalItems={dateFilteredCases.length}
+              pageSize={dateListPageSize}
+              onPageChange={setDateListPage}
+              onPageSizeChange={(sz) => {
+                setDateListPageSize(sz)
+                setDateListPage(1)
+              }}
+            />
           </section>
 
           {/* All Listings Schedule Table */}
@@ -1172,32 +1448,18 @@ export default function NextDateReminders() {
                         marginTop: '4px',
                       }}
                     >
-                      {cases.filter((cs) => {
-                        const q = (newEntrySearchQuery || '').toLowerCase()
-                        return (
-                          !q ||
-                          cs.clientName?.toLowerCase().includes(q) ||
-                          cs.clientId?.toLowerCase().includes(q) ||
-                          cs.caseNumber?.toLowerCase().includes(q) ||
-                          cs.courtName?.toLowerCase().includes(q)
-                        )
-                      }).length === 0 ? (
-                        <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748b' }}>
-                          No matching case or client found for "{newEntrySearchQuery}". You can enter details manually below.
-                        </div>
-                      ) : (
-                        cases
-                          .filter((cs) => {
-                            const q = (newEntrySearchQuery || '').toLowerCase()
-                            return (
-                              !q ||
-                              cs.clientName?.toLowerCase().includes(q) ||
-                              cs.clientId?.toLowerCase().includes(q) ||
-                              cs.caseNumber?.toLowerCase().includes(q) ||
-                              cs.courtName?.toLowerCase().includes(q)
-                            )
-                          })
-                          .map((cs) => (
+                      {(() => {
+                        if (matchedNewEntryCases.length === 0) {
+                          return (
+                            <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748b' }}>
+                              No matching case or client found for "{newEntrySearchQuery}". You can enter details manually below.
+                            </div>
+                          )
+                        }
+                        return matchedNewEntryCases.map((cs) => {
+                          const cNo = cs.caseNumber || cs.caseNo || 'No Case No'
+                          const cPurpose = cs.nextFor || cs.caseFor || cs.for || cs.purpose || ''
+                          return (
                             <div
                               key={cs.id}
                               onClick={() => handleSelectCaseForNewEntry(cs)}
@@ -1216,15 +1478,15 @@ export default function NextDateReminders() {
                             >
                               <div>
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                  <strong style={{ color: '#0f172a' }}>{cs.caseNumber}</strong>
+                                  <strong style={{ color: '#0f172a' }}>{cNo}</strong>
                                   <span className="id-pill" style={{ fontSize: '10px', background: '#eff6ff', color: '#1d4ed8' }}>{cs.clientId}</span>
                                 </div>
                                 <div style={{ color: '#475569', fontSize: '11px', marginTop: '2px' }}>
                                   {cs.clientName} · {cs.courtName}
                                 </div>
-                                {cs.purpose && (
+                                {cPurpose && (
                                   <div style={{ color: '#7c3aed', fontSize: '11px', fontWeight: '500' }}>
-                                    Current Purpose: {cs.purpose}
+                                    Current Purpose: {cPurpose}
                                   </div>
                                 )}
                               </div>
@@ -1232,8 +1494,9 @@ export default function NextDateReminders() {
                                 <span className="cell-date">{cs.nextDate || 'No date'}</span>
                               </div>
                             </div>
-                          ))
-                      )}
+                          )
+                        })
+                      })()}
                     </div>
                   )}
                 </div>
@@ -1241,9 +1504,45 @@ export default function NextDateReminders() {
                 <form onSubmit={handleSaveNewEntry}>
                   {/* Section 1: Client Information */}
                   <div style={{ marginBottom: '14px' }}>
-                    <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '8px' }}>
-                      Client Information
+                    <div style={{ fontSize: '11px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span>Client Information</span>
+                      {isRegisteredClientLocked && (
+                        <span style={{ fontSize: '10px', fontWeight: '600', color: '#b45309', background: '#fef3c7', padding: '1px 6px', borderRadius: '4px', textTransform: 'none', letterSpacing: 'normal' }}>
+                          Locked (Registered Client)
+                        </span>
+                      )}
                     </div>
+
+                    <div className="form-field" style={{ marginBottom: '10px' }}>
+                      <label className="field-lbl">Client ID (Auto-fills registered client details)</label>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                        <div className="input-with-icon" style={{ flex: 1 }}>
+                          <Hash size={14} className="input-ic" />
+                          <input
+                            type="text"
+                            className="form-input"
+                            placeholder="Enter Client ID (e.g. 1604 or 3270)"
+                            value={newEntryForm.clientId}
+                            onChange={(e) => handleClientIdAutoFill(e.target.value)}
+                          />
+                        </div>
+                        {isRegisteredClientLocked && (
+                          <button
+                            type="button"
+                            className="btn-secondary"
+                            onClick={() => {
+                              setNewEntryForm(initialNewEntryForm)
+                              setNewEntryErrors({})
+                            }}
+                            style={{ whiteSpace: 'nowrap', padding: '8px 10px', fontSize: '12px' }}
+                            title="Clear selected client and enter manually"
+                          >
+                            Reset
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
                     <div className="form-row-2">
                       <div className="form-field">
                         <label className="field-lbl">Client Full Name <span className="req">*</span></label>
@@ -1252,7 +1551,14 @@ export default function NextDateReminders() {
                           className={`form-input ${newEntryErrors.clientName ? 'input-err' : ''}`}
                           placeholder="Client legal name"
                           value={newEntryForm.clientName}
-                          onChange={(e) => setNewEntryForm((p) => ({ ...p, clientName: e.target.value }))}
+                          onChange={(e) => {
+                            if (!isRegisteredClientLocked) {
+                              setNewEntryForm((p) => ({ ...p, clientName: e.target.value }))
+                            }
+                          }}
+                          readOnly={isRegisteredClientLocked}
+                          style={isRegisteredClientLocked ? { background: '#f1f5f9', color: '#475569', cursor: 'not-allowed' } : undefined}
+                          title={isRegisteredClientLocked ? 'Registered client name cannot be edited' : undefined}
                           required
                         />
                         {newEntryErrors.clientName && <span className="err-msg">{newEntryErrors.clientName}</span>}
@@ -1266,9 +1572,16 @@ export default function NextDateReminders() {
                             type="tel"
                             className="form-input"
                             placeholder="10-digit mobile number"
-                            maxLength={10}
+                            maxLength={isRegisteredClientLocked ? undefined : 10}
                             value={newEntryForm.phone}
-                            onChange={(e) => setNewEntryForm((p) => ({ ...p, phone: e.target.value }))}
+                            onChange={(e) => {
+                              if (!isRegisteredClientLocked) {
+                                setNewEntryForm((p) => ({ ...p, phone: e.target.value }))
+                              }
+                            }}
+                            readOnly={isRegisteredClientLocked}
+                            style={isRegisteredClientLocked ? { background: '#f1f5f9', color: '#475569', cursor: 'not-allowed' } : undefined}
+                            title={isRegisteredClientLocked ? 'Registered client mobile number cannot be edited' : undefined}
                           />
                         </div>
                       </div>
@@ -1281,19 +1594,118 @@ export default function NextDateReminders() {
                       Court &amp; Case Information
                     </div>
                     <div className="form-row-2">
-                      <div className="form-field">
-                        <label className="field-lbl">Case Number <span className="req">*</span></label>
-                        <div className="input-with-icon">
+                      <div className="form-field" style={{ position: 'relative' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                          <label className="field-lbl" style={{ marginBottom: 0 }}>Case Number <span className="req">*</span></label>
+                          {clientCasesForSelectedId.length > 0 && (
+                            <span style={{ fontSize: '10.5px', fontWeight: '600', color: '#1d4ed8', background: '#eff6ff', padding: '1px 7px', borderRadius: '999px' }}>
+                              {clientCasesForSelectedId.length} {clientCasesForSelectedId.length === 1 ? 'case' : 'cases'} found
+                            </span>
+                          )}
+                        </div>
+                        <div className="input-with-icon" style={{ position: 'relative' }}>
                           <Hash size={14} className="input-ic" />
                           <input
                             type="text"
                             className={`form-input ${newEntryErrors.caseNumber ? 'input-err' : ''}`}
-                            placeholder="e.g. CR/342/2026 or TS/108/2026"
+                            style={clientCasesForSelectedId.length > 0 ? { paddingRight: '30px' } : undefined}
+                            placeholder={clientCasesForSelectedId.length > 0 ? 'Select from client cases or type Case No.' : 'e.g. CR/342/2026 or TS/108/2026'}
                             value={newEntryForm.caseNumber}
+                            onFocus={() => {
+                              if (clientCasesForSelectedId.length > 0) setShowCaseNumberDropdown(true)
+                            }}
+                            onClick={() => {
+                              if (clientCasesForSelectedId.length > 0) setShowCaseNumberDropdown(true)
+                            }}
+                            onBlur={() => setTimeout(() => setShowCaseNumberDropdown(false), 180)}
                             onChange={(e) => setNewEntryForm((p) => ({ ...p, caseNumber: e.target.value }))}
                             required
                           />
+                          {clientCasesForSelectedId.length > 0 && (
+                            <button
+                              type="button"
+                              onMouseDown={(e) => {
+                                e.preventDefault()
+                                setShowCaseNumberDropdown((p) => !p)
+                              }}
+                              style={{
+                                position: 'absolute',
+                                right: '8px',
+                                top: '50%',
+                                transform: 'translateY(-50%)',
+                                background: 'none',
+                                border: 'none',
+                                color: '#64748b',
+                                cursor: 'pointer',
+                                padding: '2px',
+                                display: 'flex',
+                                alignItems: 'center',
+                              }}
+                              title="Show all cases for this Client ID"
+                            >
+                              <ChevronDown size={14} />
+                            </button>
+                          )}
                         </div>
+                        {showCaseNumberDropdown && clientCasesForSelectedId.length > 0 && (
+                          <div
+                            style={{
+                              position: 'absolute',
+                              left: 0,
+                              right: 0,
+                              top: '100%',
+                              zIndex: 45,
+                              background: '#ffffff',
+                              border: '1px solid #cbd5e1',
+                              borderRadius: '8px',
+                              boxShadow: '0 10px 24px rgba(15, 23, 42, 0.14)',
+                              maxHeight: '210px',
+                              overflowY: 'auto',
+                              marginTop: '4px',
+                            }}
+                          >
+                            {clientCasesForSelectedId.map((cs) => {
+                              const cNo = cs.caseNumber || cs.caseNo || `Case #${cs.id}`
+                              const cPurpose = cs.nextFor || cs.caseFor || cs.for || cs.purpose || ''
+                              const isSelected = String(newEntryForm.caseId) === String(cs.id)
+                              return (
+                                <div
+                                  key={cs.id}
+                                  onMouseDown={(e) => {
+                                    e.preventDefault()
+                                    handleSelectCaseForNewEntry(cs)
+                                    setShowCaseNumberDropdown(false)
+                                  }}
+                                  style={{
+                                    padding: '8px 11px',
+                                    borderBottom: '1px solid #f1f5f9',
+                                    cursor: 'pointer',
+                                    display: 'flex',
+                                    justifyContent: 'space-between',
+                                    alignItems: 'center',
+                                    gap: '8px',
+                                    fontSize: '12px',
+                                    background: isSelected ? '#eff6ff' : '#ffffff',
+                                  }}
+                                  onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                                  onMouseLeave={(e) => (e.currentTarget.style.background = isSelected ? '#eff6ff' : '#ffffff')}
+                                >
+                                  <div style={{ minWidth: 0 }}>
+                                    <div style={{ fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                      {cNo}
+                                    </div>
+                                    <div style={{ color: '#475569', fontSize: '11px' }}>
+                                      {cs.courtName || 'Court N/A'}{cPurpose ? ` · ${cPurpose}` : ''}
+                                    </div>
+                                  </div>
+                                  <span className="cell-date" style={{ fontSize: '11px', flexShrink: 0 }}>
+                                    {cs.nextDate || 'No date'}
+                                  </span>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
                         {newEntryErrors.caseNumber && <span className="err-msg">{newEntryErrors.caseNumber}</span>}
                       </div>
 
@@ -1445,6 +1857,109 @@ export default function NextDateReminders() {
                     <button type="button" className="btn-secondary" onClick={() => setRescheduleCase(null)}>Cancel</button>
                     <button type="submit" className="btn-primary" style={{ background: '#7c3aed', borderColor: '#6d28d9' }}>
                       Update Appearance Date
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Proper Delete Confirmation Form Modal */}
+          {deleteConfirmCase && (
+            <div className="mgmt-modal-overlay" onClick={() => setDeleteConfirmCase(null)}>
+              <div
+                className="mgmt-modal-box"
+                style={{ maxWidth: '500px', width: '92%', padding: '20px 22px', borderRadius: '12px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="mgmt-modal-header"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ width: '34px', height: '34px', borderRadius: '8px', background: '#fee2e2', color: '#dc2626', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                      <Trash2 size={16} />
+                    </span>
+                    <div>
+                      <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '700', color: '#0f172a' }}>
+                        Delete Appearance Schedule
+                      </h3>
+                      <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
+                        Review schedule details before removing
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: '4px 9px', fontSize: '13px', lineHeight: 1.2, borderRadius: '6px' }}
+                    onClick={() => setDeleteConfirmCase(null)}
+                    aria-label="Close delete modal"
+                  >
+                    ✕
+                  </button>
+                </div>
+
+                <form onSubmit={handleConfirmDeleteSchedule}>
+                  <div
+                    style={{
+                      background: '#f8fafc',
+                      padding: '12px 14px',
+                      borderRadius: '8px',
+                      border: '1px solid #e2e8f0',
+                      marginBottom: '12px',
+                      fontSize: '12.5px',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                      gap: '10px 14px',
+                    }}
+                  >
+                    <div>
+                      <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>Case Number</span>
+                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.caseNumber || deleteConfirmCase.caseNo || '—'}</strong>
+                    </div>
+                    <div>
+                      <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>Client ID</span>
+                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.clientId || '—'}</strong>
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>Client Name</span>
+                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.clientName || '—'}</strong>
+                    </div>
+                    <div>
+                      <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>Court Name</span>
+                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.courtName || '—'}</strong>
+                    </div>
+                    <div>
+                      <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>Appearance Date</span>
+                      <strong style={{ color: '#7c3aed' }}>{deleteConfirmCase.nextDate || 'Not Set'}</strong>
+                    </div>
+                    <div style={{ gridColumn: '1 / -1' }}>
+                      <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>For / Purpose</span>
+                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.purpose || 'Court appearance'}</strong>
+                    </div>
+                  </div>
+
+                  <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '10px 12px', borderRadius: '8px', fontSize: '12px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                    <span>Are you sure you want to delete this schedule entry? This will permanently remove it from the database.</span>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                    <button type="button" className="btn-secondary" style={{ padding: '8px 14px' }} onClick={() => setDeleteConfirmCase(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '8px 14px', borderColor: '#f59e0b', color: '#b45309', background: '#fffbeb', fontWeight: '600' }}
+                      onClick={handleClearNextDateOnly}
+                      title="Only clear the appearance date while keeping the case in Case Master"
+                    >
+                      Clear Date Only
+                    </button>
+                    <button type="submit" className="btn-primary" style={{ background: '#dc2626', borderColor: '#b91c1c', padding: '8px 16px' }}>
+                      Delete Full Case
                     </button>
                   </div>
                 </form>

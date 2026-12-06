@@ -190,8 +190,8 @@ export default function ClientManagement({ viewMode }) {
     if (!formData.name.trim()) errs.name = 'Client Name is required'
     if (!formData.phone.trim()) {
       errs.phone = 'Mobile phone number is required'
-    } else if (!/^\d{10}$/.test(formData.phone.replace(/[\s-+]/g, ''))) {
-      errs.phone = 'Enter a valid 10-digit mobile number'
+    } else if (formData.phone.replace(/\D/g, '').length < 10) {
+      errs.phone = 'Enter at least 10 digits (text allowed after number)'
     }
     if (formData.extraPhone && !/^\d{10}$/.test(formData.extraPhone.replace(/[\s-+]/g, ''))) {
       errs.extraPhone = 'Enter valid 10-digit other phone number'
@@ -760,10 +760,9 @@ export default function ClientManagement({ viewMode }) {
                   <div className="input-with-icon">
                     <Phone size={14} className="input-ic" />
                     <input
-                      type="tel"
+                      type="text"
                       name="phone"
-                      placeholder="10-digit mobile no."
-                      maxLength={10}
+                      placeholder="e.g. 9876543210 or 9876543210 - Name"
                       className={`form-input ${errors.phone ? 'input-err' : ''}`}
                       value={formData.phone}
                       onChange={handleChange}
@@ -791,7 +790,16 @@ export default function ClientManagement({ viewMode }) {
 
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     {(formData.otherPhones || [{ name: '', phone: '' }]).map((op, idx) => (
-                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: (formData.otherPhones || []).length > 1 ? '1fr auto' : '1fr', gap: '8px', alignItems: 'center' }}>
+                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr auto', gap: '8px', alignItems: 'center' }}>
+                        <div>
+                          <input
+                            type="text"
+                            placeholder="Person's Name"
+                            className="form-input"
+                            value={op.name}
+                            onChange={(e) => handleOtherPhoneChange(idx, 'name', e.target.value)}
+                          />
+                        </div>
                         <div className="input-with-icon">
                           <Phone size={14} className="input-ic" />
                           <input
@@ -1111,14 +1119,36 @@ export default function ClientManagement({ viewMode }) {
                                 >
                                   {client.phone || '—'}
                                 </span>
-                                {client.extraPhone ? (
-                                  <small
-                                    style={{ fontSize: '9.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}
-                                    title={`Other: ${client.extraPhone}`}
-                                  >
-                                    Alt: {client.extraPhone}
-                                  </small>
-                                ) : null}
+                                {(() => {
+                                  const validOther = Array.isArray(client.otherPhones)
+                                    ? client.otherPhones.filter((p) => p && (p.phone || p.name))
+                                    : []
+                                  if (validOther.length > 0) {
+                                    const label = validOther
+                                      .map((p) => `${p.name ? `${p.name}: ` : ''}${p.phone || ''}`.trim())
+                                      .filter(Boolean)
+                                      .join(', ')
+                                    return (
+                                      <small
+                                        style={{ fontSize: '9.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}
+                                        title={label}
+                                      >
+                                        {label}
+                                      </small>
+                                    )
+                                  }
+                                  if (client.extraPhone) {
+                                    return (
+                                      <small
+                                        style={{ fontSize: '9.5px', color: '#64748b', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}
+                                        title={client.extraPhone}
+                                      >
+                                        {client.extraPhone}
+                                      </small>
+                                    )
+                                  }
+                                  return null
+                                })()}
                               </div>
                             </td>
                             <td style={{ width: isInfoMode ? '85px' : '75px', minWidth: isInfoMode ? '85px' : '75px', textAlign: 'right', whiteSpace: 'nowrap' }}>

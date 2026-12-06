@@ -8,6 +8,7 @@ import { OFFICE } from '../data/menu.js'
 import {
   getClients, getCases, getPayments, getBills, onStorageUpdate
 } from '../services/storageService.js'
+import { api } from '../services/api.js'
 import './management.css'
 
 export default function ClientLedgerReport() {
@@ -21,6 +22,20 @@ export default function ClientLedgerReport() {
   const [clientIdInput, setClientIdInput] = useState(() => (clients.length > 0 ? clients[0].id : ''))
   const [activeClient, setActiveClient] = useState(() => (clients.length > 0 ? clients[0] : null))
   const [searchError, setSearchError] = useState('')
+
+  useEffect(() => {
+    Promise.all([
+      api.getClients().catch(() => null),
+      api.getCases().catch(() => null),
+      api.getPayments().catch(() => null),
+      api.getBills().catch(() => null),
+    ]).then(([c, cs, p, b]) => {
+      if (Array.isArray(c)) setClients(c)
+      if (Array.isArray(cs)) setCases(cs)
+      if (Array.isArray(p)) setPayments(p)
+      if (Array.isArray(b)) setBills(b)
+    })
+  }, [])
 
   useEffect(() => {
     return onStorageUpdate(() => {

@@ -82,7 +82,7 @@ export default function CaseManagement() {
       roomNo: '',
       ppName: '',
       lc: '',
-      advocateName: 'ANUPAM MAITY (ADVOCATE)',
+      advocateName: '',
       notes: '',
     }
   }
@@ -163,7 +163,7 @@ export default function CaseManagement() {
       roomNo: cs.roomNo || '',
       ppName: cs.ppName || '',
       lc: cs.lc || cs.lcName || '',
-      advocateName: cs.advocateName || cs.adAdvName || 'ANUPAM MAITY (ADVOCATE)',
+      advocateName: cs.adAdvName || cs.advocateName || '',
       notes: cs.notes || cs.caseDetails || '',
     })
     setErrors({})
@@ -996,6 +996,35 @@ export default function CaseManagement() {
                   </div>
                 </div>
 
+                {/* L/C Name (Clerk) & Ad. Adv. Name */}
+                <div className="form-row-2" style={{ alignItems: 'end' }}>
+                  <div className="form-field">
+                    <label className="field-lbl" style={{ whiteSpace: 'nowrap' }}>L/C Name (Clerk)</label>
+                    <input
+                      type="text"
+                      name="lc"
+                      placeholder="e.g. Law Clerk Name"
+                      className="form-input"
+                      value={formData.lc}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                  </div>
+
+                  <div className="form-field">
+                    <label className="field-lbl" style={{ whiteSpace: 'nowrap' }}>Ad. Adv. Name</label>
+                    <input
+                      type="text"
+                      name="advocateName"
+                      placeholder="e.g. Advocate Name"
+                      className="form-input"
+                      value={formData.advocateName}
+                      onChange={handleChange}
+                      style={{ height: '34px', fontSize: '12px' }}
+                    />
+                  </div>
+                </div>
+
                 {/* Brief Case Notes / Remarks */}
                 <div className="form-field">
                   <label className="field-lbl">Brief Case Notes / Remarks</label>
@@ -1148,13 +1177,14 @@ export default function CaseManagement() {
                       <th style={{ width: '120px' }}>STAGE / FOR</th>
                       <th style={{ width: '110px' }}>NEXT DATE</th>
                       <th style={{ width: '90px' }}>LOCATION</th>
+                      <th style={{ width: '110px' }}>L/C NAME</th>
                       <th style={{ width: '75px' }}>ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
                     {filteredCases.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="empty-table-cell">
+                        <td colSpan={9} className="empty-table-cell">
                           <AlertCircle size={18} className="empty-ic" />
                           <span>No case records found. Click "+ New Case Registration" or "Import Cases" to add records.</span>
                         </td>
@@ -1211,6 +1241,11 @@ export default function CaseManagement() {
                               <div style={{ fontSize: '11px', color: '#475569' }}>
                                 {cs.rackNo ? `R: ${cs.rackNo}` : ''} {cs.roomNo ? `Rm: ${cs.roomNo}` : ''}
                                 {!cs.rackNo && !cs.roomNo ? '—' : ''}
+                              </div>
+                            </td>
+                            <td>
+                              <div style={{ fontSize: '11.5px', fontWeight: '600', color: '#0f172a' }}>
+                                {cs.lcName || cs.lc || '—'}
                               </div>
                             </td>
                             <td onClick={(e) => e.stopPropagation()}>

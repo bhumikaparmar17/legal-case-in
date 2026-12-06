@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import { getCases, onStorageUpdate } from '../services/storageService.js'
+import { api } from '../services/api.js'
 import './management.css'
 
 export default function ForWiseCaseReport() {
@@ -15,6 +16,9 @@ export default function ForWiseCaseReport() {
   const [search, setSearch] = useState('')
 
   useEffect(() => {
+    api.getCases().then((data) => {
+      if (Array.isArray(data)) setCases(data)
+    }).catch(() => {})
     return onStorageUpdate(() => {
       setCases(getCases())
     })

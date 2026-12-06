@@ -6,13 +6,19 @@ import {
   CheckCircle2, Clock
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
-import { getDailyCollection, onStorageUpdate } from '../services/storageService.js'
+import { getDailyCollection, onStorageUpdate, initStorageSync } from '../services/storageService.js'
 import './management.css'
 
 export default function DailyCollectionReport() {
   const navigate = useNavigate()
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
   const [collectionData, setCollectionData] = useState(() => getDailyCollection(new Date().toISOString().split('T')[0]))
+
+  useEffect(() => {
+    initStorageSync().then(() => {
+      setCollectionData(getDailyCollection(selectedDate))
+    }).catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     return onStorageUpdate(() => {

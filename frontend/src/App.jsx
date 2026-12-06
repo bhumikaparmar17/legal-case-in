@@ -1,4 +1,4 @@
-import { useEffect, lazy, Suspense } from 'react'
+import { useEffect, useState, lazy, Suspense } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { initStorageSync } from './services/storageService.js'
@@ -45,6 +45,7 @@ function Protected({ children }) {
 
 export default function App() {
   const { user } = useAuth()
+  const [apiErrorBanner, setApiErrorBanner] = useState(null)
 
   useEffect(() => {
     if (user) {
@@ -52,8 +53,56 @@ export default function App() {
     }
   }, [user])
 
+  useEffect(() => {
+    let timer = null
+    const handleApiError = (e) => {
+      const detail = e.detail || {}
+      setApiErrorBanner(detail.message || 'Database sync error occurred.')
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => setApiErrorBanner(null), 5000)
+    }
+    window.addEventListener('legalcase-api-error', handleApiError)
+    return () => {
+      window.removeEventListener('legalcase-api-error', handleApiError)
+      if (timer) clearTimeout(timer)
+    }
+  }, [])
+
   return (
     <Suspense fallback={<PageLoader />}>
+      {apiErrorBanner && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            bottom: '18px',
+            right: '18px',
+            zIndex: 9999,
+            background: '#fef2f2',
+            border: '1px solid #fca5a5',
+            color: '#991b1b',
+            padding: '10px 14px',
+            borderRadius: '8px',
+            boxShadow: '0 8px 20px rgba(0,0,0,0.12)',
+            fontSize: '12.5px',
+            fontWeight: '600',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '10px',
+            maxWidth: '420px',
+          }}
+        >
+          <span>{apiErrorBanner}</span>
+          <button
+            type="button"
+            onClick={() => setApiErrorBanner(null)}
+            style={{ background: 'none', border: 'none', color: '#991b1b', cursor: 'pointer', fontWeight: '700', fontSize: '14px', lineHeight: 1 }}
+            aria-label="Dismiss error"
+          >
+            ✕
+          </button>
+        </div>
+      )}
       <Routes>
         <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={user ? <Navigate to="/dashboard" replace /> : <Login />} />

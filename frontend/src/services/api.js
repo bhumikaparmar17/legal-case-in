@@ -5,7 +5,18 @@
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'
 
+function notifyApiWriteError(endpoint, method, status, message) {
+  if (typeof window !== 'undefined' && method && method !== 'GET' && method !== 'HEAD') {
+    window.dispatchEvent(
+      new CustomEvent('legalcase-api-error', {
+        detail: { endpoint, method, status, message },
+      })
+    )
+  }
+}
+
 async function request(endpoint, options = {}) {
+  const method = String(options.method || 'GET').toUpperCase()
   try {
     const res = await fetch(`${API_BASE}${endpoint}`, {
       cache: 'no-store',
@@ -17,11 +28,13 @@ async function request(endpoint, options = {}) {
     })
     if (!res.ok) {
       console.warn(`API ${endpoint} responded with status ${res.status}`)
+      notifyApiWriteError(endpoint, method, res.status, `Database sync failed (${res.status}) for ${method} ${endpoint}`)
       return null
     }
     return await res.json()
   } catch (err) {
     console.warn(`API request ${endpoint} error:`, err.message)
+    notifyApiWriteError(endpoint, method, 0, `Network/Server error during ${method} ${endpoint}: ${err.message}`)
     return null
   }
 }
