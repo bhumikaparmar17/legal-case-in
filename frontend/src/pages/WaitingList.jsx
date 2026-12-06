@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Hourglass, ListPlus, Clock, User, Phone, CheckCircle2,
@@ -21,6 +21,8 @@ export default function WaitingList() {
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState(null)
   const [showModal, setShowModal] = useState(false)
+  const [clientSearchQuery, setClientSearchQuery] = useState('')
+  const [showClientDropdown, setShowClientDropdown] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
 
@@ -62,10 +64,9 @@ export default function WaitingList() {
       if (Array.isArray(data)) setAnnouncements(data)
     }).catch(() => {})
 
-    // 2. Storage event listener for reactivity
+    // 2. Storage event listener for reactivity (avoid re-reading 3,000+ clients on every status change)
     return onStorageUpdate(() => {
       setList(getWaitingList())
-      setClients(getClients())
       setAnnouncements(getAnnouncements())
     })
   }, [])
@@ -130,11 +131,15 @@ export default function WaitingList() {
   const handleOpenAdd = () => {
     setEditingItem(null)
     setFormData(initialForm)
+    setClientSearchQuery('')
+    setShowClientDropdown(false)
     setShowModal(true)
   }
 
   const handleOpenEdit = (item) => {
     setEditingItem(item)
+    setClientSearchQuery('')
+    setShowClientDropdown(false)
     setFormData({
       clientName: item.clientName || '',
       address: item.address || item.purpose || '',
@@ -165,7 +170,18 @@ export default function WaitingList() {
         if (payload.status === 'In Consultation') {
           try {
             localStorage.setItem('legalcase_tv_call_event', JSON.stringify({ id: editingItem.id, ts: Date.now() }))
-          } catch {}
+          } catch { /* ignore */ }
+        } else {
+          try {
+            const rawCall = localStorage.getItem('legalcase_tv_call_event')
+            if (rawCall && String(JSON.parse(rawCall)?.id) === String(editingItem.id)) {
+              localStorage.removeItem('legalcase_tv_call_event')
+            }
+            const rawRecall = localStorage.getItem('legalcase_tv_recall')
+            if (rawRecall && String(JSON.parse(rawRecall)?.id) === String(editingItem.id)) {
+              localStorage.removeItem('legalcase_tv_recall')
+            }
+          } catch { /* ignore */ }
         }
         showToast('success', `Updated entry for ${formData.clientName}!`)
       } else {
@@ -190,32 +206,63 @@ export default function WaitingList() {
   }
 
   const handleStatusChange = (id, newStatus) => {
+    setList((prev) =>
+      prev.map((w) => (String(w.id) === String(id) ? { ...w, status: newStatus } : w))
+    )
     updateWaitingListEntry(id, { status: newStatus })
     if (newStatus === 'In Consultation') {
       try {
         localStorage.setItem('legalcase_tv_call_event', JSON.stringify({ id, ts: Date.now() }))
-      } catch {}
+      } catch { /* ignore */ }
+    } else {
+      try {
+        const rawCall = localStorage.getItem('legalcase_tv_call_event')
+        if (rawCall && String(JSON.parse(rawCall)?.id) === String(id)) {
+          localStorage.removeItem('legalcase_tv_call_event')
+        }
+        const rawRecall = localStorage.getItem('legalcase_tv_recall')
+        if (rawRecall && String(JSON.parse(rawRecall)?.id) === String(id)) {
+          localStorage.removeItem('legalcase_tv_recall')
+        }
+      } catch { /* ignore */ }
     }
     showToast('success', `Status updated to ${newStatus}`)
   }
 
   const todayStr = new Date().toISOString().split('T')[0]
 
-  const filteredList = list.filter((w) => {
-    const itemDate = w.date || w.queueDate || ''
-    // Per-day Waiting List: hide previous days' Completed consultations (they stay in Chamber Queue Date-Wise)
-    if (w.status === 'Completed' && itemDate && itemDate !== todayStr) {
-      return false
-    }
+  const filteredList = useMemo(() => {
     const q = search.toLowerCase()
-    return (
-      (w.clientName && w.clientName.toLowerCase().includes(q)) ||
-      (w.phone && w.phone.includes(q)) ||
-      (w.address && w.address.toLowerCase().includes(q)) ||
-      (w.purpose && w.purpose.toLowerCase().includes(q)) ||
-      (w.status && w.status.toLowerCase().includes(q))
-    )
-  })
+    return list.filter((w) => {
+      const itemDate = w.date || w.queueDate || ''
+      // Per-day Waiting List: hide previous days' Completed consultations (they stay in Chamber Queue Date-Wise)
+      if (w.status === 'Completed' && itemDate && itemDate !== todayStr) {
+        return false
+      }
+      if (!q) return true
+      return (
+        (w.clientName && w.clientName.toLowerCase().includes(q)) ||
+        (w.phone && w.phone.includes(q)) ||
+        (w.address && w.address.toLowerCase().includes(q)) ||
+        (w.purpose && w.purpose.toLowerCase().includes(q)) ||
+        (w.status && w.status.toLowerCase().includes(q))
+      )
+    })
+  }, [list, search, todayStr])
+
+  const matchedClientsForModal = useMemo(() => {
+    if (!showModal || !showClientDropdown) return []
+    const q = clientSearchQuery.trim().toLowerCase()
+    const pool = q
+      ? clients.filter(
+          (c) =>
+            (c.name && c.name.toLowerCase().includes(q)) ||
+            (c.phone && c.phone.includes(q)) ||
+            String(c.id || '').toLowerCase().includes(q)
+        )
+      : clients
+    return pool.slice(0, 30)
+  }, [clients, clientSearchQuery, showModal, showClientDropdown])
 
   return (
     <>
@@ -484,14 +531,64 @@ export default function WaitingList() {
                 </div>
 
                 <form onSubmit={handleSave}>
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
+                  <div className="form-field" style={{ marginBottom: '10px', position: 'relative' }}>
                     <label className="field-lbl">Autofill from Registered Client</label>
-                    <select className="form-input form-select" onChange={(e) => handleClientSelect(e.target.value)}>
-                      <option value="">-- Optional --</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-                      ))}
-                    </select>
+                    <div className="input-with-icon">
+                      <Search size={14} className="input-ic" />
+                      <input
+                        type="text"
+                        className="form-input"
+                        placeholder="Search by Client Name, ID or Phone (Optional)..."
+                        value={clientSearchQuery}
+                        onFocus={() => setShowClientDropdown(true)}
+                        onBlur={() => setTimeout(() => setShowClientDropdown(false), 180)}
+                        onChange={(e) => {
+                          setClientSearchQuery(e.target.value)
+                          setShowClientDropdown(true)
+                        }}
+                      />
+                    </div>
+                    {showClientDropdown && matchedClientsForModal.length > 0 && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          left: 0,
+                          right: 0,
+                          top: '100%',
+                          zIndex: 50,
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          boxShadow: '0 8px 20px rgba(15, 23, 42, 0.14)',
+                          maxHeight: '190px',
+                          overflowY: 'auto',
+                          marginTop: '4px',
+                        }}
+                      >
+                        {matchedClientsForModal.map((c) => (
+                          <div
+                            key={c.id}
+                            onMouseDown={(e) => {
+                              e.preventDefault()
+                              handleClientSelect(c.id)
+                              setClientSearchQuery(`${c.name} (${c.id})`)
+                              setShowClientDropdown(false)
+                            }}
+                            style={{
+                              padding: '7px 10px',
+                              borderBottom: '1px solid #f1f5f9',
+                              cursor: 'pointer',
+                              fontSize: '12px',
+                            }}
+                            onMouseEnter={(e) => (e.currentTarget.style.background = '#f8fafc')}
+                            onMouseLeave={(e) => (e.currentTarget.style.background = '#ffffff')}
+                          >
+                            <div style={{ fontWeight: '600', color: '#0f172a' }}>{c.name}</div>
+                            <div style={{ fontSize: '11px', color: '#64748b' }}>ID: {c.id}{c.phone ? ` · ${c.phone}` : ''}</div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="form-field" style={{ marginBottom: '10px' }}>

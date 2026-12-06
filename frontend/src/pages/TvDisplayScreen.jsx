@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Scale, Clock, Calendar, Maximize, Minimize, ArrowLeft,
@@ -33,6 +33,93 @@ function buildTokenizedDailyQueue(rawList, todayStr) {
     ...item,
     tokenNo: idx + 1,
   }))
+}
+
+function detectSpeechLang(text) {
+  const s = String(text || '')
+  if (/[\u0980-\u09FF]/.test(s)) return 'bn-IN'
+  if (/[\u0900-\u097F]/.test(s)) return 'hi-IN'
+  if (/[\u0A80-\u0AFF]/.test(s)) return 'gu-IN'
+  if (/[\u0B00-\u0B7F]/.test(s)) return 'or-IN'
+  return 'en-IN'
+}
+
+function normalizeTextSegment(raw) {
+  let s = String(raw || '').replace(/\s+/g, ' ').trim()
+  if (!s) return ''
+  // Convert predominantly ALL-CAPS text so TTS reads words naturally instead of spelling acronyms
+  const letters = s.replace(/[^A-Za-z]/g, '')
+  const upperCount = (s.match(/[A-Z]/g) || []).length
+  if (letters.length >= 6 && upperCount / letters.length > 0.7) {
+    s = s.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase())
+  }
+  s = s
+    .replace(/\bAdv\.\s*/gi, 'Advocate ')
+    .replace(/\bDr\.\s*/gi, 'Doctor ')
+    .replace(/\bMr\.\s*/gi, 'Mister ')
+    .replace(/\bMrs\.\s*/gi, 'Missus ')
+    .replace(/\bNo\.\s*/gi, 'Number ')
+    .replace(/\bDt\.\s*/gi, 'Date ')
+    .replace(/\s*&\s*/g, ' and ')
+    .replace(/\s*\/\s*/g, ', ')
+    .replace(/\.{2,}/g, '.')
+    .replace(/\s+([.,!?;:])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return s
+}
+
+function normalizeNoticeForSpeech(headline, body) {
+  const h = normalizeTextSegment(headline)
+  const b = normalizeTextSegment(body)
+  if (h && b) {
+    const endsWithPunct = /[.!?।]$/.test(h)
+    return `${h}${endsWithPunct ? '' : '.'} ${b}`
+  }
+  return h || b
+}
+
+function splitLongSpeechText(text, maxLen = 200) {
+  const clean = String(text || '').trim()
+  if (!clean) return []
+  if (clean.length <= maxLen) return [clean]
+  const sentences = clean.split(/(?<=[.!?।])\s+/).filter(Boolean)
+  const chunks = []
+  let buf = ''
+  for (const sent of sentences) {
+    if (buf && (buf.length + 1 + sent.length) > maxLen) {
+      chunks.push(buf)
+      buf = sent
+    } else {
+      buf = buf ? `${buf} ${sent}` : sent
+    }
+  }
+  if (buf) chunks.push(buf)
+  return chunks.length > 0 ? chunks : [clean]
+}
+
+function pickBestVoice(langCode, voices) {
+  if (!voices || voices.length === 0) return null
+  const exact = String(langCode || 'en-IN').toLowerCase()
+  const prefix = exact.split('-')[0]
+  const candidates = voices.filter((v) => {
+    const vl = (v.lang || '').toLowerCase()
+    return vl === exact || vl.startsWith(prefix)
+  })
+  if (candidates.length === 0) return null
+  const score = (v) => {
+    let sc = 0
+    const vl = (v.lang || '').toLowerCase()
+    const vn = (v.name || '').toLowerCase()
+    if (vl === exact) sc += 50
+    if (/natural|neural/.test(vn)) sc += 45
+    if (/google/.test(vn)) sc += 40
+    if (/neerja|swara|madhur|heera|ravi|kalpana|hemant|tanishaa|bashkar/.test(vn)) sc += 20
+    if (/india|indian/.test(vn)) sc += 15
+    if (v.localService) sc += 5
+    return sc
+  }
+  return candidates.sort((a, b) => score(b) - score(a))[0]
 }
 
 export default function TvDisplayScreen() {
@@ -71,21 +158,28 @@ export default function TvDisplayScreen() {
   const selectedLangsRef = useRef(selectedLangs)
   const prevStatusesRef = useRef(null)
   const lastRecallTsRef = useRef(Date.now())
-  const lastCallTsRef = useRef(Date.now() - 45000)
+  const lastCallTsRef = useRef(Date.now())
   const lastAnnouncedRef = useRef({ id: null, ts: 0 })
+  const announcedClientIdsRef = useRef(new Set())
   const pendingAnnounceRef = useRef(null)
   const emergencyListRef = useRef(null)
   const conferenceListRef = useRef(null)
   const hoveredListRef = useRef({ emergency: false, conference: false })
   const isNoticeSpeakingRef = useRef(false)
   const deferredClientCallsRef = useRef([])
+  const remainingIdleItemsRef = useRef([])
+  const activeUtteranceRef = useRef(null)
   const lastNoticeSpokenRef = useRef({ key: '', ts: 0 })
   const successfulCasesRef = useRef(0)
   const idleStepRef = useRef(0)
+  const sortedAnnouncementsRef = useRef([])
+  const waitingListRef = useRef([])
+  const recentlyCompletedRef = useRef(new Map())
   const [overviewTotalCases, setOverviewTotalCases] = useState(0)
 
   useEffect(() => { audioEnabledRef.current = audioEnabled }, [audioEnabled])
   useEffect(() => { selectedLangsRef.current = selectedLangs }, [selectedLangs])
+  useEffect(() => { waitingListRef.current = waitingList }, [waitingList])
 
   // Refresh installed voices list when browser finishes loading voices
   useEffect(() => {
@@ -99,12 +193,20 @@ export default function TvDisplayScreen() {
   // Helper to announce a called ('In Consultation') client with their next waiting client
   const announceClientCall = useCallback((calledItem, fullList, { force = false } = {}) => {
     if (!audioEnabledRef.current) return
+    if (!calledItem || calledItem.status !== 'In Consultation') return
+    if (Array.isArray(fullList)) {
+      const currentEntry = fullList.find((w) => String(w.id) === String(calledItem.id))
+      if (currentEntry && currentEntry.status !== 'In Consultation') return
+    }
     // If TV Display tab is currently in background, defer announcement until user switches to this tab
     if (typeof document !== 'undefined' && document.hidden) {
       pendingAnnounceRef.current = { calledItem, fullList }
       return
     }
     const nowTs = Date.now()
+    if (!force && announcedClientIdsRef.current.has(String(calledItem.id))) {
+      return
+    }
     if (!force && String(lastAnnouncedRef.current.id) === String(calledItem.id) && nowTs - lastAnnouncedRef.current.ts < 2500) {
       return
     }
@@ -132,7 +234,7 @@ export default function TvDisplayScreen() {
 
     lastAnnouncedRef.current = { id: calledItem.id, ts: nowTs }
 
-    // Do NOT cut off an in-progress Notice/Advocate voice-over; queue client call to play right after it finishes
+    // Wait for the currently speaking notice to finish, then announce client and resume remaining notices
     if (isNoticeSpeakingRef.current) {
       const alreadyQueued = deferredClientCallsRef.current.some(
         (c) => String(c.calledItem.id) === String(calledItem.id)
@@ -143,6 +245,8 @@ export default function TvDisplayScreen() {
       return
     }
 
+    announcedClientIdsRef.current.add(String(calledItem.id))
+
     voiceQueue.enqueueCall({
       clientId: calledItem.id,
       currentToken,
@@ -152,9 +256,13 @@ export default function TvDisplayScreen() {
       languages: selectedLangsRef.current,
       repetitions: 1,
       onUnavailable: (missingCodes) => {
-        const names = missingCodes.map((c) => SUPPORTED_LANGUAGES.find((l) => l.code === c)?.label || c).join(', ')
-        setVoiceWarning(`Voice unavailable on this browser for: ${names}`)
-        setTimeout(() => setVoiceWarning(''), 5000)
+        // Silent fallback when Bengali is unavailable and Hindi/English are still playable
+        const remaining = (selectedLangsRef.current || []).filter((c) => !missingCodes.includes(c))
+        if (remaining.length === 0) {
+          const names = missingCodes.map((c) => SUPPORTED_LANGUAGES.find((l) => l.code === c)?.label || c).join(', ')
+          setVoiceWarning(`Voice unavailable on this browser for: ${names}`)
+          setTimeout(() => setVoiceWarning(''), 5000)
+        }
       },
       onBlocked: () => {
         // Browser autoplay blocked speech before first click on this tab; keep pending until click
@@ -185,21 +293,47 @@ export default function TvDisplayScreen() {
       const prevStatus = prevMap.get(idStr)
       nextMap.set(idStr, item.status)
 
-      // Trigger ONLY when transitioning into 'In Consultation' (never on initial Waiting add)
+      // Trigger ONLY when transitioning into 'In Consultation' (never on Completed or initial Waiting add)
       if (item.status === 'In Consultation' && prevStatus !== undefined && prevStatus !== 'In Consultation') {
-        announceClientCall(item, newList)
+        const completedAt = recentlyCompletedRef.current.get(idStr) || 0
+        const isStalePollBounce = prevStatus === 'Completed' && (Date.now() - completedAt) < 8000
+        if (!isStalePollBounce) {
+          recentlyCompletedRef.current.delete(idStr)
+          announceClientCall(item, newList)
+        }
       }
 
-      // Cancel pending announcements if client is no longer In Consultation
-      if (prevStatus === 'In Consultation' && item.status !== 'In Consultation') {
-        voiceQueue.cancelClient(item.id)
+      // Cancel pending/deferred announcements if client is no longer In Consultation (e.g. Completed)
+      if (item.status !== 'In Consultation') {
+        announcedClientIdsRef.current.delete(idStr)
+        if (item.status === 'Completed' && prevStatus !== 'Completed') {
+          recentlyCompletedRef.current.set(idStr, Date.now())
+        }
+        if (prevStatus === 'In Consultation' || item.status === 'Completed') {
+          voiceQueue.cancelClient(item.id)
+          deferredClientCallsRef.current = deferredClientCallsRef.current.filter(
+            (c) => String(c.calledItem?.id) !== idStr
+          )
+          if (pendingAnnounceRef.current && String(pendingAnnounceRef.current.calledItem?.id) === idStr) {
+            pendingAnnounceRef.current = null
+          }
+        }
       }
     })
 
-    // Cancel pending announcements for deleted entries
+    // Cancel pending/deferred announcements for deleted entries
     prevMap.forEach((prevStatus, idStr) => {
+      if (!nextMap.has(idStr)) {
+        announcedClientIdsRef.current.delete(idStr)
+      }
       if (!nextMap.has(idStr) && prevStatus === 'In Consultation') {
         voiceQueue.cancelClient(idStr)
+        deferredClientCallsRef.current = deferredClientCallsRef.current.filter(
+          (c) => String(c.calledItem?.id) !== idStr
+        )
+        if (pendingAnnounceRef.current && String(pendingAnnounceRef.current.calledItem?.id) === idStr) {
+          pendingAnnounceRef.current = null
+        }
       }
     })
 
@@ -216,6 +350,7 @@ export default function TvDisplayScreen() {
           lastRecallTsRef.current = data.ts
           const target = currentList.find((w) => String(w.id) === String(data.id) && w.status === 'In Consultation')
           if (target) {
+            announcedClientIdsRef.current.delete(String(target.id))
             announceClientCall(target, currentList, { force: true })
           }
         }
@@ -240,6 +375,7 @@ export default function TvDisplayScreen() {
         )
         if (remoteRecalled) {
           lastRecallTsRef.current = remoteRecalled.recalledAt
+          announcedClientIdsRef.current.delete(String(remoteRecalled.id))
           announceClientCall(remoteRecalled, currentList, { force: true })
         }
       }
@@ -251,6 +387,7 @@ export default function TvDisplayScreen() {
   // Live Announcements from storageService
   const [announcements, setAnnouncements] = useState(() => getAnnouncements())
   const [annIndex, setAnnIndex] = useState(0)
+  const [spokenIntroBanner, setSpokenIntroBanner] = useState(null)
 
   // Real-time ticking clock
   useEffect(() => {
@@ -261,6 +398,7 @@ export default function TvDisplayScreen() {
   // Live storage event + backend polling for separate-device real-time sync
   useEffect(() => {
     const initialList = getWaitingList()
+    waitingListRef.current = initialList
     processQueueTransitions(initialList)
     checkRecallTrigger(initialList)
 
@@ -280,6 +418,7 @@ export default function TvDisplayScreen() {
     const unsub = onStorageUpdate(() => {
       setCases(getCases())
       const latest = getWaitingList()
+      waitingListRef.current = latest
       setWaitingList(latest)
       processQueueTransitions(latest)
       checkRecallTrigger(latest)
@@ -288,11 +427,16 @@ export default function TvDisplayScreen() {
 
     const onStorageEvt = (e) => {
       if (e.key === 'legalcase_tv_recall' || e.key === 'legalcase_tv_call_event') {
-        checkRecallTrigger(getWaitingList())
+        const latest = getWaitingList()
+        waitingListRef.current = latest
+        checkRecallTrigger(latest)
       } else if (e.key === 'legalcase_waiting_list_v2') {
         const latest = getWaitingList()
+        waitingListRef.current = latest
         setWaitingList(latest)
         processQueueTransitions(latest)
+      } else if (e.key === 'legalcase_announcements_v2') {
+        setAnnouncements(getAnnouncements())
       }
     }
     window.addEventListener('storage', onStorageEvt)
@@ -304,12 +448,13 @@ export default function TvDisplayScreen() {
         const { calledItem, fullList } = pendingAnnounceRef.current
         pendingAnnounceRef.current = null
         setVoiceWarning('')
-        // Verify the client is still In Consultation before announcing
-        const stillCalled = fullList.find(
+        // Verify against the latest live waiting list before announcing
+        const liveList = waitingListRef.current.length > 0 ? waitingListRef.current : fullList
+        const stillCalled = liveList.find(
           (w) => String(w.id) === String(calledItem.id) && w.status === 'In Consultation'
         )
         if (stillCalled) {
-          announceClientCall(stillCalled, fullList, { force: true })
+          announceClientCall(stillCalled, liveList, { force: true })
         }
       }
     }
@@ -333,6 +478,7 @@ export default function TvDisplayScreen() {
         api.getOverview().catch(() => null),
       ]).then(([wlData, annData, ovData]) => {
         if (Array.isArray(wlData)) {
+          waitingListRef.current = wlData
           setWaitingList(wlData)
           processQueueTransitions(wlData)
           checkRecallTrigger(wlData)
@@ -448,11 +594,17 @@ export default function TvDisplayScreen() {
   }
 
   // Sort announcements so Urgent notices are shown with higher priority
-  const sortedAnnouncements = [...announcements].sort((a, b) => {
-    if (a.priority === 'Urgent' && b.priority !== 'Urgent') return -1
-    if (a.priority !== 'Urgent' && b.priority === 'Urgent') return 1
-    return 0
-  })
+  const sortedAnnouncements = useMemo(() => {
+    return [...announcements].sort((a, b) => {
+      if (a.priority === 'Urgent' && b.priority !== 'Urgent') return -1
+      if (a.priority !== 'Urgent' && b.priority === 'Urgent') return 1
+      return 0
+    })
+  }, [announcements])
+
+  useEffect(() => {
+    sortedAnnouncementsRef.current = sortedAnnouncements
+  }, [sortedAnnouncements])
 
   const currentAnn = sortedAnnouncements[annIndex % (sortedAnnouncements.length || 1)] || {
     headline: 'Welcome to Advocate Anupam Maity Chambers',
@@ -462,15 +614,18 @@ export default function TvDisplayScreen() {
     date: 'Today',
   }
 
+  const displayedAnn = spokenIntroBanner || currentAnn
+
   // Smart Priority Auto-Rotation:
   // Urgent announcements get 14,000ms (14s), Normal get 7,500ms (7.5s)
-  const currentDuration = currentAnn.priority === 'Urgent' ? 14000 : 7500
+  const currentDuration = displayedAnn.priority === 'Urgent' ? 14000 : 7500
 
   // Alternating Idle Voice-Over loop between consultancy calls:
-  // Step 0: Notice -> (5s gap) -> Step 1: Advocate Profile & Live Successful Cases -> (5s gap) -> Repeat
+  // Step 0: All Active Notices one by one -> (5s gap) -> Step 1: Advocate Profile & Live Successful Cases -> (5s gap) -> Repeat
   useEffect(() => {
     let cancelled = false
     let repeatTimer = null
+    let betweenNoticeTimer = null
     const ADVOCATE_EXPERIENCE_YEARS = 15
 
     const scheduleNext = (delayMs) => {
@@ -485,26 +640,37 @@ export default function TvDisplayScreen() {
         return
       }
       const [first, ...rest] = items
+      if (first.bannerOverride) {
+        setSpokenIntroBanner(first.bannerOverride)
+      } else if (typeof first.annIdx === 'number') {
+        setSpokenIntroBanner(null)
+        setAnnIndex(first.annIdx)
+      } else {
+        setSpokenIntroBanner(null)
+      }
       try {
         const utter = new SpeechSynthesisUtterance(first.text)
+        activeUtteranceRef.current = utter
         const voices = window.speechSynthesis.getVoices() || []
-        const prefix = first.lang.split('-')[0].toLowerCase()
-        const matched = voices.find((v) => v.lang.toLowerCase() === first.lang.toLowerCase())
-          || voices.find((v) => v.lang.toLowerCase().startsWith(prefix))
+        const matched = pickBestVoice(first.lang, voices)
         if (matched) {
           utter.voice = matched
           utter.lang = matched.lang
         } else {
           utter.lang = first.lang
         }
-        utter.rate = 0.9
+        utter.rate = 1.0
         utter.pitch = 1.0
+        utter.volume = 0.85
 
         let stepDone = false
         let stepSafetyTimer = null
         const next = () => {
           if (stepDone) return
           stepDone = true
+          if (activeUtteranceRef.current === utter) {
+            activeUtteranceRef.current = null
+          }
           if (stepSafetyTimer) clearTimeout(stepSafetyTimer)
           if (cancelled) return
           if (!isNoticeSpeakingRef.current) {
@@ -513,7 +679,19 @@ export default function TvDisplayScreen() {
             return
           }
           if (rest.length > 0) {
-            speakUtterancesSequentially(rest, onAllDone)
+            const atNoticeBoundary = rest[0]?.annIdx !== first.annIdx || first.annIdx === undefined
+            if (atNoticeBoundary && deferredClientCallsRef.current.length > 0) {
+              // Save remaining notices/items so they continue right after the client announcement finishes
+              remainingIdleItemsRef.current = rest
+              onAllDone()
+              return
+            }
+            const gapMs = typeof first.annIdx === 'number' ? 1200 : 350
+            betweenNoticeTimer = setTimeout(() => {
+              if (!cancelled && isNoticeSpeakingRef.current) {
+                speakUtterancesSequentially(rest, onAllDone)
+              }
+            }, gapMs)
           } else {
             onAllDone()
           }
@@ -521,6 +699,11 @@ export default function TvDisplayScreen() {
         stepSafetyTimer = setTimeout(next, Math.max(10000, first.text.length * 150))
         utter.onend = next
         utter.onerror = next
+        try {
+          if (window.speechSynthesis.paused) window.speechSynthesis.resume()
+        } catch {
+          /* ignore */
+        }
         window.speechSynthesis.speak(utter)
       } catch {
         onAllDone()
@@ -535,29 +718,57 @@ export default function TvDisplayScreen() {
       }
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
       if (voiceQueue.isSpeaking || voiceQueue.queue.length > 0 || isNoticeSpeakingRef.current) {
-        scheduleNext(5000)
+        scheduleNext(1500)
         return
       }
 
-      const step = idleStepRef.current % 2
-      idleStepRef.current = (step + 1) % 2
-
       const items = []
-      if (step === 0) {
-        const noticeText = `${currentAnn.headline || ''}. ${currentAnn.text || ''}`.trim()
-        if (noticeText && noticeText !== '.') {
-          items.push({ lang: 'en-IN', text: noticeText })
-        }
+      if (remainingIdleItemsRef.current.length > 0) {
+        items.push(...remainingIdleItemsRef.current.splice(0))
       } else {
-        const liveCases = successfulCasesRef.current || 0
-        items.push({
-          lang: 'hi-IN',
-          text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
-        })
-        items.push({
-          lang: 'en-IN',
-          text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
-        })
+        const step = idleStepRef.current % 2
+        idleStepRef.current = (step + 1) % 2
+
+        if (step === 0) {
+          const activeNotices = sortedAnnouncementsRef.current || []
+          if (activeNotices.length > 0) {
+            activeNotices.forEach((ann, idx) => {
+              const noticeText = normalizeNoticeForSpeech(ann.headline, ann.text || ann.message)
+              if (noticeText) {
+                const lang = detectSpeechLang(noticeText)
+                const chunks = splitLongSpeechText(noticeText, 200)
+                chunks.forEach((chunkText) => {
+                  items.push({ lang, text: chunkText, annIdx: idx })
+                })
+              }
+            })
+          } else {
+            items.push({
+              lang: 'en-IN',
+              text: 'Welcome to Advocate Anupam Maity Chambers. Please wait comfortably while consultation slots are prepared.',
+            })
+          }
+        } else {
+          const liveCases = successfulCasesRef.current || 0
+          const introBanner = {
+            id: 'advocate-chamber-intro',
+            headline: 'Welcome to Advocate Anupam Maity Chambers',
+            text: `Advocate High Court & District Judges Court — Serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases.toLocaleString('en-IN')} successful cases handled.`,
+            tag: 'Chamber Profile',
+            priority: 'Normal',
+            date: 'Live Chamber Update',
+          }
+          items.push({
+            lang: 'hi-IN',
+            text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
+            bannerOverride: introBanner,
+          })
+          items.push({
+            lang: 'en-IN',
+            text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
+            bannerOverride: introBanner,
+          })
+        }
       }
 
       if (items.length === 0) {
@@ -568,13 +779,21 @@ export default function TvDisplayScreen() {
       isNoticeSpeakingRef.current = true
       speakUtterancesSequentially(items, () => {
         isNoticeSpeakingRef.current = false
+        let playedClientCall = false
         if (deferredClientCallsRef.current.length > 0) {
           const nextCalls = deferredClientCallsRef.current.splice(0)
+          const liveList = waitingListRef.current
           nextCalls.forEach((c) => {
-            announceClientCall(c.calledItem, c.fullList, { force: true })
+            const liveItem = liveList.find(
+              (w) => String(w.id) === String(c.calledItem?.id) && w.status === 'In Consultation'
+            )
+            if (liveItem) {
+              playedClientCall = true
+              announceClientCall(liveItem, liveList, { force: true })
+            }
           })
         }
-        scheduleNext(5000)
+        scheduleNext(playedClientCall || remainingIdleItemsRef.current.length > 0 ? 1500 : 5000)
       })
     }
 
@@ -582,13 +801,24 @@ export default function TvDisplayScreen() {
     return () => {
       cancelled = true
       if (repeatTimer) clearTimeout(repeatTimer)
+      if (betweenNoticeTimer) clearTimeout(betweenNoticeTimer)
+      if (isNoticeSpeakingRef.current) {
+        isNoticeSpeakingRef.current = false
+        try {
+          window.speechSynthesis?.cancel()
+        } catch {
+          /* ignore */
+        }
+      }
     }
-  }, [currentAnn.headline, currentAnn.text, announceClientCall])
+  }, [announceClientCall])
 
   useEffect(() => {
     if (sortedAnnouncements.length <= 1) return
     const timer = setTimeout(() => {
-      setAnnIndex((prev) => (prev + 1) % sortedAnnouncements.length)
+      if (!isNoticeSpeakingRef.current) {
+        setAnnIndex((prev) => (prev + 1) % sortedAnnouncements.length)
+      }
     }, currentDuration)
     return () => clearTimeout(timer)
   }, [annIndex, sortedAnnouncements.length, currentDuration])
@@ -596,23 +826,28 @@ export default function TvDisplayScreen() {
   const todayStr = new Date().toISOString().split('T')[0]
 
   // Assign fixed daily token numbers before filtering out Completed clients
-  const tokenizedQueue = buildTokenizedDailyQueue(waitingList, todayStr)
-  const activeWaiting = tokenizedQueue.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
+  const tokenizedQueue = useMemo(() => buildTokenizedDailyQueue(waitingList, todayStr), [waitingList, todayStr])
+  const activeWaiting = useMemo(
+    () => tokenizedQueue.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation'),
+    [tokenizedQueue]
+  )
 
-  const emergencyList = activeWaiting.filter((w) => w.consultancyType === 'Emergency')
-  const conferenceList = activeWaiting.filter((w) => w.consultancyType !== 'Emergency')
+  const emergencyList = useMemo(() => activeWaiting.filter((w) => w.consultancyType === 'Emergency'), [activeWaiting])
+  const conferenceList = useMemo(() => activeWaiting.filter((w) => w.consultancyType !== 'Emergency'), [activeWaiting])
 
   const hasEmergency = emergencyList.length > 0
   const hasConference = conferenceList.length > 0
   const bothEmpty = !hasEmergency && !hasConference
 
-  const todayCases = cases.filter((c) => c.nextDate === todayStr)
-  const disposedCasesCount = cases.filter((c) =>
-    /disposed|decided|won|closed|success|completed|settled/i.test(
-      `${c.status || ''} ${c.stage || ''} ${c.forPurpose || ''}`
-    )
-  ).length
-  const successfulCasesCount = disposedCasesCount > 0 ? disposedCasesCount : (overviewTotalCases || cases.length)
+  const todayCases = useMemo(() => cases.filter((c) => c.nextDate === todayStr), [cases, todayStr])
+  const successfulCasesCount = useMemo(() => {
+    const disposedCasesCount = cases.filter((c) =>
+      /disposed|decided|won|closed|success|completed|settled/i.test(
+        `${c.status || ''} ${c.stage || ''} ${c.forPurpose || ''}`
+      )
+    ).length
+    return disposedCasesCount > 0 ? disposedCasesCount : (overviewTotalCases || cases.length)
+  }, [cases, overviewTotalCases])
 
   useEffect(() => {
     successfulCasesRef.current = successfulCasesCount
@@ -692,25 +927,27 @@ export default function TvDisplayScreen() {
           Prominent Headline, Multi-Line Message (Zero Clipping), Date & Smart Progress
           ========================================================================== */}
       <section
-        className={`tv-announcement-card ${currentAnn.priority === 'Urgent' ? 'urgent' : 'normal'}`}
-        key={currentAnn.id || annIndex}
+        className={`tv-announcement-card ${displayedAnn.priority === 'Urgent' ? 'urgent' : 'normal'}`}
+        key={displayedAnn.id || annIndex}
       >
         <div className="tv-ann-meta-row">
           <div className="tv-ann-meta-left">
             <span className="tv-ann-tag">
-              {currentAnn.priority === 'Urgent' ? <Flame size={13} /> : <BellRing size={13} />}
-              <span>{currentAnn.tag || (currentAnn.priority === 'Urgent' ? 'Urgent Notice' : 'Chamber Notice')}</span>
+              {displayedAnn.priority === 'Urgent' ? <Flame size={13} /> : <BellRing size={13} />}
+              <span>{displayedAnn.tag || (displayedAnn.priority === 'Urgent' ? 'Urgent Notice' : 'Chamber Notice')}</span>
             </span>
-            <span className="tv-ann-date">📅 {currentAnn.date || 'Today'}</span>
+            <span className="tv-ann-date">📅 {displayedAnn.date || 'Today'}</span>
           </div>
 
           <div className="tv-ann-meta-right">
             <span className="tv-ann-counter">
-              Notice {(annIndex % (sortedAnnouncements.length || 1)) + 1} of {sortedAnnouncements.length || 1}
+              {spokenIntroBanner
+                ? 'Chamber Profile'
+                : `Notice ${(annIndex % (sortedAnnouncements.length || 1)) + 1} of ${sortedAnnouncements.length || 1}`}
             </span>
             <div className="tv-ann-dots">
               {sortedAnnouncements.map((_, i) => (
-                <span key={i} className={`tv-ann-dot ${i === annIndex % sortedAnnouncements.length ? 'active' : ''}`} />
+                <span key={i} className={`tv-ann-dot ${!spokenIntroBanner && i === annIndex % sortedAnnouncements.length ? 'active' : ''}`} />
               ))}
             </div>
           </div>
@@ -718,8 +955,8 @@ export default function TvDisplayScreen() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '260px' }}>
-            <h2 className="tv-ann-headline">{currentAnn.headline}</h2>
-            <p className="tv-ann-message">{currentAnn.text}</p>
+            <h2 className="tv-ann-headline">{displayedAnn.headline}</h2>
+            <p className="tv-ann-message">{displayedAnn.text}</p>
           </div>
 
           <div
@@ -750,7 +987,7 @@ export default function TvDisplayScreen() {
         <div className="tv-progress-track">
           <div
             className="tv-progress-fill"
-            key={`${currentAnn.id}-${annIndex}`}
+            key={`${displayedAnn.id}-${annIndex}`}
             style={{
               animation: `tvProgress ${currentDuration}ms linear forwards`,
             }}

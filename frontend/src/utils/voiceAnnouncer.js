@@ -13,7 +13,7 @@ export const SUPPORTED_LANGUAGES = [
   { code: 'gu-IN', label: 'Gujarati', native: 'ગુજરાતી' },
 ]
 
-export const DEFAULT_LANGUAGES = ['hi-IN', 'en-IN']
+export const DEFAULT_LANGUAGES = ['bn-IN', 'hi-IN', 'en-IN']
 
 const TEMPLATES = {
   'bn-IN': {
@@ -56,8 +56,8 @@ const TEMPLATES = {
 
 const WORD_PAUSE_MS = 5
 const SENTENCE_PAUSE_MS = 5
-const LANGUAGE_PAUSE_MS = 5
-const SPEECH_RATE = 0.92
+const LANGUAGE_PAUSE_MS = 300
+const SPEECH_RATE = 1.0
 
 function formatTokenForLang(token, langCode) {
   if (!token) return ''
@@ -99,10 +99,26 @@ export function getInstalledVoices() {
 
 export function findVoiceForLang(langCode, voices) {
   if (!voices || voices.length === 0) return null
-  const exact = voices.find((v) => v.lang.toLowerCase() === langCode.toLowerCase())
-  if (exact) return exact
-  const prefix = langCode.split('-')[0].toLowerCase()
-  return voices.find((v) => v.lang.toLowerCase().startsWith(prefix)) || null
+  const exact = langCode.toLowerCase()
+  const prefix = exact.split('-')[0]
+  const candidates = voices.filter((v) => {
+    const vl = (v.lang || '').toLowerCase()
+    return vl === exact || vl.startsWith(prefix)
+  })
+  if (candidates.length === 0) return null
+  const score = (v) => {
+    let sc = 0
+    const vl = (v.lang || '').toLowerCase()
+    const vn = (v.name || '').toLowerCase()
+    if (vl === exact) sc += 50
+    if (/natural|neural/.test(vn)) sc += 45
+    if (/google/.test(vn)) sc += 40
+    if (/neerja|swara|madhur|heera|ravi|kalpana|hemant|tanishaa|bashkar/.test(vn)) sc += 20
+    if (/india|indian/.test(vn)) sc += 15
+    if (v.localService) sc += 5
+    return sc
+  }
+  return candidates.sort((a, b) => score(b) - score(a))[0]
 }
 
 export function getLanguageAvailability() {
@@ -239,14 +255,17 @@ class SequentialVoiceQueue {
     this.activeClientId = nextItem.clientId
 
     const utter = new SpeechSynthesisUtterance(nextItem.text)
+    this._activeUtterance = utter
     utter.lang = nextItem.langCode
     utter.rate = SPEECH_RATE
     utter.pitch = 1.0
+    utter.volume = 0.85
 
     const voices = getInstalledVoices()
     const matchedVoice = findVoiceForLang(nextItem.langCode, voices)
     if (matchedVoice) {
       utter.voice = matchedVoice
+      utter.lang = matchedVoice.lang
     }
 
     const pauseMs = nextItem.pauseAfterMs ?? LANGUAGE_PAUSE_MS
@@ -255,6 +274,7 @@ class SequentialVoiceQueue {
     const finish = () => {
       if (finished) return
       finished = true
+      if (this._activeUtterance === utter) this._activeUtterance = null
       if (safetyTimer) clearTimeout(safetyTimer)
       this.isSpeaking = false
       this.activeClientId = null
