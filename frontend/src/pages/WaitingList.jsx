@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import {
   Hourglass, ListPlus, Clock, User, Phone, CheckCircle2,
   AlertCircle, ArrowLeft, ChevronRight, Search, Plus, Trash2, Edit3, Zap, ShieldAlert,
-  Megaphone, Flame, X, Volume2
+  Megaphone, Flame, X, Volume2, Upload
 } from 'lucide-react'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getWaitingList, saveWaitingListEntry, updateWaitingListEntry,
@@ -21,6 +22,7 @@ export default function WaitingList() {
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState(null)
   const [showModal, setShowModal] = useState(false)
+  const [importEntity, setImportEntity] = useState(null)
   const [clientSearchQuery, setClientSearchQuery] = useState('')
   const [showClientDropdown, setShowClientDropdown] = useState(false)
   const [editingItem, setEditingItem] = useState(null)
@@ -294,6 +296,15 @@ export default function WaitingList() {
               </div>
             </div>
             <div className="mgmt-header-actions">
+              <button
+                type="button"
+                className="btn-secondary btn-import"
+                onClick={() => setImportEntity('waitingList')}
+                title="Import waiting list from Excel / CSV"
+              >
+                <Upload size={14} />
+                <span>Import</span>
+              </button>
               <button className="btn-primary" onClick={handleOpenAdd}>
                 <Plus size={14} />
                 <span>Add to Queue</span>
@@ -754,9 +765,20 @@ export default function WaitingList() {
                     <Megaphone size={17} color="#d97706" />
                     <span>Manage TV Announcements &amp; Notices</span>
                   </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowNoticeModal(false)}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    <button
+                      type="button"
+                      className="btn-secondary btn-import"
+                      onClick={() => setImportEntity('announcements')}
+                      title="Import TV announcements from Excel / CSV"
+                      style={{ height: '28px', padding: '0 10px', fontSize: '11.5px' }}
+                    >
+                      <Upload size={13} />
+                      <span>Import</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setShowNoticeModal(false)}
                     aria-label="Close modal"
                     style={{
                       width: '28px',
@@ -774,6 +796,7 @@ export default function WaitingList() {
                   >
                     ✕
                   </button>
+                  </div>
                 </div>
 
                 <div style={{ marginTop: '14px', maxHeight: '72vh', overflowY: 'auto', paddingRight: '2px' }}>
@@ -940,6 +963,17 @@ export default function WaitingList() {
               </div>
             </div>
           )}
+          <DataImportModal
+            isOpen={!!importEntity}
+            onClose={() => setImportEntity(null)}
+            entityKey={importEntity || 'waitingList'}
+            onImported={(count) =>
+              showToast(
+                'success',
+                `Successfully imported ${count} ${importEntity === 'announcements' ? 'TV announcement(s)' : 'waiting list entry(s)'}!`
+              )
+            }
+          />
         </main>
       </>
   )

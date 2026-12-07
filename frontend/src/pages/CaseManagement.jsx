@@ -7,6 +7,7 @@ import {
   Download, Upload, FileSpreadsheet, MapPin, Scale, Check, Layers, Edit3
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getClients, getCases, saveCase, updateCase, deleteCase, saveBulkCases,
@@ -1300,136 +1301,12 @@ export default function CaseManagement() {
           </div>
 
           {/* ================= BULK IMPORT MODAL ================= */}
-          {showImportModal && (
-            <div className="mgmt-modal-overlay" onClick={() => setShowImportModal(false)}>
-              <div
-                className="mgmt-modal-box"
-                style={{ maxWidth: '640px', width: '92%' }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <div style={{ width: '36px', height: '36px', borderRadius: '8px', background: '#eff6ff', color: '#2563eb', display: 'grid', placeItems: 'center' }}>
-                      <FileSpreadsheet size={20} />
-                    </div>
-                    <div>
-                      <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '800', color: '#0f172a' }}>
-                        Bulk Import Cases
-                      </h3>
-                      <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
-                        Upload CSV or Excel-compatible spreadsheet to insert cases in bulk into MySQL database
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowImportModal(false)}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: '18px', color: '#94a3b8' }}
-                  >
-                    ✕
-                  </button>
-                </div>
-
-                {/* Step 1: Download Sample Template */}
-                <div style={{ background: '#f8fafc', padding: '12px 16px', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <div>
-                    <strong style={{ fontSize: '13px', color: '#1e293b' }}>Need a template?</strong>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>Download a sample CSV file with all CaseMaster column headers.</div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={handleDownloadTemplate}
-                    style={{ fontSize: '12px', padding: '6px 12px' }}
-                  >
-                    <Download size={13} />
-                    <span>Download Template</span>
-                  </button>
-                </div>
-
-                {/* Step 2: Choose File */}
-                <div style={{ marginBottom: '14px' }}>
-                  <label className="field-lbl" style={{ marginBottom: '6px', display: 'block' }}>
-                    Select CSV File (.csv or .json)
-                  </label>
-                  <input
-                    type="file"
-                    ref={fileInputRef}
-                    accept=".csv, .json, text/csv, application/json"
-                    onChange={handleFileChange}
-                    style={{
-                      display: 'block',
-                      width: '100%',
-                      padding: '10px',
-                      border: '2px dashed #cbd5e1',
-                      borderRadius: '8px',
-                      background: '#f8fafc',
-                      cursor: 'pointer',
-                      fontSize: '12px',
-                    }}
-                  />
-                </div>
-
-                {/* Preview Table if records found */}
-                {importPreviewList.length > 0 && (
-                  <div style={{ marginBottom: '16px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                      <strong style={{ fontSize: '13px', color: '#166534' }}>
-                        ✓ {importPreviewList.length} cases detected in file
-                      </strong>
-                      <span style={{ fontSize: '11px', color: '#64748b' }}>Showing preview of first 3 rows:</span>
-                    </div>
-
-                    <div style={{ maxHeight: '140px', overflowY: 'auto', border: '1px solid #e2e8f0', borderRadius: '6px' }}>
-                      <table className="mgmt-table" style={{ fontSize: '11px' }}>
-                        <thead>
-                          <tr>
-                            <th>Case No</th>
-                            <th>Client Name</th>
-                            <th>Court Name</th>
-                            <th>Next Hearing</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {importPreviewList.slice(0, 3).map((row, i) => (
-                            <tr key={i}>
-                              <td><b>{row.caseNumber}</b></td>
-                              <td>{row.clientName}</td>
-                              <td>{row.courtName}</td>
-                              <td>{row.nextDate || '—'}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                )}
-
-                {/* Modal Action Buttons */}
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => {
-                      setShowImportModal(false)
-                      setImportPreviewList([])
-                    }}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary"
-                    disabled={importPreviewList.length === 0 || importing}
-                    onClick={handleExecuteImport}
-                  >
-                    <Check size={14} />
-                    <span>{importing ? 'Importing...' : `Import ${importPreviewList.length} Cases Now`}</span>
-                  </button>
-                </div>
-              </div>
-            </div>
-          )}
+          <DataImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            entityKey="cases"
+            onImported={(count) => showToast('success', `Successfully imported ${count} case(s)!`)}
+          />
 
           {/* ================= VIEW CASE DOCKET MODAL ================= */}
           {viewModalCase && (

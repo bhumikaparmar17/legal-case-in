@@ -1,18 +1,22 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Search, RotateCcw, Printer, Download, Eye, ArrowLeft,
   ChevronRight, Calendar, AlertCircle
 } from 'lucide-react'
+import Pagination from '../components/Pagination.jsx'
 import { OFFICE } from '../data/menu.js'
-import { getCases, onStorageUpdate, getPaymentsByCaseId } from '../services/storageService.js'
+import { getCases, getClients, onStorageUpdate, getPaymentsByCaseId } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
 
 export default function CaseSearchReports() {
   const navigate = useNavigate()
   const [cases, setCases] = useState(() => getCases())
+  const [clients, setClients] = useState(() => getClients())
   const [viewCase, setViewCase] = useState(null)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
 
   // Multi-Filter State
   const initialFilters = {
@@ -33,38 +37,123 @@ export default function CaseSearchReports() {
     api.getCases().then((data) => {
       if (Array.isArray(data)) setCases(data)
     }).catch(() => {})
+    api.getClients().then((data) => {
+      if (Array.isArray(data)) setClients(data)
+    }).catch(() => {})
     return onStorageUpdate(() => {
       setCases(getCases())
+      setClients(getClients())
     })
   }, [])
 
   const handleFilterChange = (e) => {
     const { name, value } = e.target
     setFilters((prev) => ({ ...prev, [name]: value }))
+    setCurrentPage(1)
   }
 
   const handleReset = () => {
     setFilters(initialFilters)
+    setCurrentPage(1)
   }
 
-  // Multi-filter evaluation
-  const filteredCases = cases.filter((cs) => {
-    if (filters.name && !String(cs.clientName || '').toLowerCase().includes(filters.name.toLowerCase())) return false
-    if (filters.caseNumber && !String(cs.caseNumber || '').toLowerCase().includes(filters.caseNumber.toLowerCase())) return false
-    if (filters.idNumber && !String(cs.idNumber || '').toLowerCase().includes(filters.idNumber.toLowerCase())) return false
-    if (filters.psCaseNumber && !String(cs.psCaseNumber || cs.otherCaseNumber || '').toLowerCase().includes(filters.psCaseNumber.toLowerCase())) return false
-    if (filters.court && !String(cs.courtName || '').toLowerCase().includes(filters.court.toLowerCase())) return false
-    if (filters.advocate && !String(cs.advocateName || '').toLowerCase().includes(filters.advocate.toLowerCase())) return false
-    if (filters.vsName && !String(cs.vsName || '').toLowerCase().includes(filters.vsName.toLowerCase())) return false
-    if (filters.otherDetails) {
-      const q = filters.otherDetails.toLowerCase()
-      const haystack = `${cs.underSection || ''} ${cs.policeStation || ''} ${cs.purpose || ''} ${cs.caseDetails || ''} ${cs.notes || ''} ${cs.tcc || ''} ${cs.lc || ''}`.toLowerCase()
-      if (!haystack.includes(q)) return false
+  // Multi-filter evaluation (memoized for 3,200+ cases)
+  const filteredCases = useMemo(() => {
+    const fName = filters.name.toLowerCase()
+    const fCaseNo = filters.caseNumber.toLowerCase()
+    const fIdNo = filters.idNumber.toLowerCase()
+    const fPsNo = filters.psCaseNumber.toLowerCase()
+    const fCourt = filters.court.toLowerCase()
+    const fAdv = filters.advocate.toLowerCase()
+    const fVs = filters.vsName.toLowerCase()
+    const fOther = filters.otherDetails.toLowerCase()
+
+    return cases.filter((cs) => {
+      if (fName && !String(cs.clientName || '').toLowerCase().includes(fName)) return false
+      if (
+        fCaseNo &&
+        !String(cs.caseNumber || '').toLowerCase().includes(fCaseNo) &&
+        !String(cs.caseNo || '').toLowerCase().includes(fCaseNo) &&
+        !String(cs.id || '').toLowerCase().includes(fCaseNo)
+      ) {
+        return false
+      }
+      if (
+        fIdNo &&
+        !String(cs.clientId || '').toLowerCase().includes(fIdNo) &&
+        !String(cs.id || '').toLowerCase().includes(fIdNo) &&
+        !String(cs.idNumber || '').toLowerCase().includes(fIdNo)
+      ) {
+        return false
+      }
+      if (fPsNo && !String(cs.psCaseNumber || cs.otherCaseNumber || '').toLowerCase().includes(fPsNo)) return false
+      if (fCourt && !String(cs.courtName || '').toLowerCase().includes(fCourt)) return false
+      if (fAdv && !String(cs.advocateName || '').toLowerCase().includes(fAdv)) return false
+      if (fVs && !String(cs.vsName || '').toLowerCase().includes(fVs)) return false
+      if (fOther) {
+        const haystack = `${cs.underSection || ''} ${cs.policeStation || ''} ${cs.purpose || ''} ${cs.caseDetails || ''} ${cs.notes || ''} ${cs.tcc || ''} ${cs.lc || ''}`.toLowerCase()
+        if (!haystack.includes(fOther)) return false
+      }
+      if (filters.dateFrom && cs.nextDate && cs.nextDate < filters.dateFrom) return false
+      if (filters.dateTo && cs.nextDate && cs.nextDate > filters.dateTo) return false
+      return true
+    })
+  }, [cases, filters])
+
+  const totalPages = Math.max(1, Math.ceil(filteredCases.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedCases = useMemo(() => {
+    return filteredCases.slice((safePage - 1) * pageSize, safePage * pageSize)
+  }, [filteredCases, safePage, pageSize])
+
+  // Instant Client & Case Summary when user enters Client ID or Case ID
+  const matchedClientSummary = useMemo(() => {
+    const idQuery = filters.idNumber.trim().toLowerCase()
+    const caseQuery = filters.caseNumber.trim().toLowerCase()
+    if (!idQuery && !caseQuery) return null
+
+    let matchedCase = null
+    let matchedClient = null
+
+    if (idQuery) {
+      matchedClient = clients.find((c) => String(c.id || '').trim().toLowerCase() === idQuery) || null
+      if (!matchedClient) {
+        matchedCase = cases.find((cs) => String(cs.id || '').trim().toLowerCase() === idQuery) || null
+        if (matchedCase?.clientId) {
+          matchedClient = clients.find(
+            (c) => String(c.id || '').trim().toLowerCase() === String(matchedCase.clientId).trim().toLowerCase()
+          ) || null
+        }
+      }
+    } else if (caseQuery) {
+      matchedCase = cases.find(
+        (cs) =>
+          String(cs.id || '').trim().toLowerCase() === caseQuery ||
+          String(cs.caseNumber || '').trim().toLowerCase() === caseQuery
+      ) || null
+      if (matchedCase?.clientId) {
+        matchedClient = clients.find(
+          (c) => String(c.id || '').trim().toLowerCase() === String(matchedCase.clientId).trim().toLowerCase()
+        ) || null
+      }
     }
-    if (filters.dateFrom && cs.nextDate && cs.nextDate < filters.dateFrom) return false
-    if (filters.dateTo && cs.nextDate && cs.nextDate > filters.dateTo) return false
-    return true
-  })
+
+    if (!matchedClient && !matchedCase) return null
+    const cid = matchedClient?.id || matchedCase?.clientId || ''
+    const clientCases = cid
+      ? cases.filter((cs) => String(cs.clientId || '').trim().toLowerCase() === String(cid).trim().toLowerCase())
+      : (matchedCase ? [matchedCase] : [])
+
+    return {
+      clientId: cid || '—',
+      name: matchedClient?.name || matchedCase?.clientName || '—',
+      phone: matchedClient?.phone || matchedCase?.phone || '—',
+      address: matchedClient?.address || '—',
+      relation: matchedClient?.relation || '—',
+      matchedCase,
+      clientCases,
+    }
+  }, [filters.idNumber, filters.caseNumber, clients, cases])
 
   // Export to CSV
   const handleExportCSV = () => {
@@ -190,11 +279,11 @@ export default function CaseSearchReports() {
               </div>
 
               <div className="form-field">
-                <label className="field-lbl">ID Number</label>
+                <label className="field-lbl">Client ID / Case ID</label>
                 <input
                   type="text"
                   name="idNumber"
-                  placeholder="e.g. ID-101"
+                  placeholder="e.g. 1604 (Client ID) or 3271 (Case ID)"
                   className="form-input"
                   value={filters.idNumber}
                   onChange={handleFilterChange}
@@ -285,6 +374,63 @@ export default function CaseSearchReports() {
             </div>
           </div>
 
+          {/* Instant Matched Client Details Card */}
+          {matchedClientSummary && (
+            <div
+              className="panel"
+              style={{
+                padding: '14px 16px',
+                background: '#f8fafc',
+                borderRadius: '8px',
+                border: '1.5px solid #cbd5e1',
+                marginTop: '12px',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', marginBottom: '10px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <span className="id-pill" style={{ background: '#eff6ff', color: '#1d4ed8', fontWeight: '700' }}>
+                    Client ID: {matchedClientSummary.clientId}
+                  </span>
+                  <strong style={{ fontSize: '14px', color: '#0f172a' }}>{matchedClientSummary.name}</strong>
+                </div>
+                <span className="panel-count">{matchedClientSummary.clientCases.length} Registered Case(s)</span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', fontSize: '12px' }}>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '11px' }}>Mobile Number</span>
+                  <strong style={{ color: '#0f172a' }}>{matchedClientSummary.phone}</strong>
+                </div>
+                <div>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '11px' }}>Relation / S/O</span>
+                  <strong style={{ color: '#0f172a' }}>{matchedClientSummary.relation}</strong>
+                </div>
+                <div style={{ gridColumn: 'span 2' }}>
+                  <span style={{ color: '#64748b', display: 'block', fontSize: '11px' }}>Address</span>
+                  <strong style={{ color: '#0f172a' }}>{matchedClientSummary.address}</strong>
+                </div>
+              </div>
+
+              {matchedClientSummary.clientCases.length > 0 && (
+                <div style={{ marginTop: '10px', paddingTop: '10px', borderTop: '1px solid #e2e8f0', display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                  <span style={{ fontSize: '11px', fontWeight: '700', color: '#475569' }}>Cases:</span>
+                  {matchedClientSummary.clientCases.map((cs) => (
+                    <button
+                      key={cs.id}
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '3px 9px', fontSize: '11px', fontWeight: '600' }}
+                      onClick={() => openCaseDetails(cs)}
+                      title="Click to view full Case Docket"
+                    >
+                      #{cs.id} · {cs.caseNumber || 'No Case No'} ({cs.courtName || 'Court N/A'})
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Results Table */}
           <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
             <div className="panel-card-head">
@@ -311,7 +457,7 @@ export default function CaseSearchReports() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCases.length === 0 ? (
+                  {paginatedCases.length === 0 ? (
                     <tr>
                       <td colSpan={9} className="empty-table-cell">
                         <AlertCircle size={18} className="empty-ic" />
@@ -319,7 +465,7 @@ export default function CaseSearchReports() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCases.map((cs) => (
+                    paginatedCases.map((cs) => (
                       <tr key={cs.id} className="table-row-clickable" onClick={() => openCaseDetails(cs)}>
                         <td>
                           <span className="id-pill case-id">{cs.id}</span>
@@ -372,6 +518,17 @@ export default function CaseSearchReports() {
                 </tbody>
               </table>
             </div>
+
+            <Pagination
+              currentPage={safePage}
+              totalItems={filteredCases.length}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(1)
+              }}
+            />
           </div>
 
           {/* Case Detail Modal */}

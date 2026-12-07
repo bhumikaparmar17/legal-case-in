@@ -4,9 +4,10 @@ import {
   CreditCard, Save, RefreshCw, Printer, XCircle, Search,
   Calendar, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
   Hash, IndianRupee, FileText, Trash2, Filter, Layers, Download,
-  Receipt, Plus, Eye, Check, X
+  Receipt, Plus, Eye, Check, X, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getCases, getClients, getPayments, savePayment, updatePayment, deletePayment,
@@ -21,6 +22,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
   const [clients, setClients] = useState(() => getClients())
   const [payments, setPayments] = useState(() => getPayments())
   const [bills, setBills] = useState(() => getBills())
+  const [showImportModal, setShowImportModal] = useState(false)
 
   // Tabs: 'billing' | 'payments' | 'date-wise'
   const [activeTab, setActiveTab] = useState(
@@ -914,6 +916,15 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
             </div>
 
             <div className="mgmt-header-actions">
+              <button
+                type="button"
+                className="btn-secondary btn-import"
+                onClick={() => setShowImportModal(true)}
+                title={`Import ${activeTab === 'payments' ? 'payments' : 'bills'} from Excel / CSV`}
+              >
+                <Upload size={14} />
+                <span>Import</span>
+              </button>
               <button
                 type="button"
                 className={`btn-secondary ${activeTab === 'billing' ? 'active-tab' : ''}`}
@@ -1987,6 +1998,14 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
               </div>
             </div>
           )}
+          <DataImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            entityKey={activeTab === 'payments' ? 'payments' : 'bills'}
+            onImported={(count) =>
+              showToast('success', `Successfully imported ${count} ${activeTab === 'payments' ? 'payment(s)' : 'bill(s)'}!`)
+            }
+          />
         </main>
 
       {/* ========================================================================= */}

@@ -1,12 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  Users, UserPlus, Save, RefreshCw, Printer, XCircle, Search,
+  Users, UserPlus, Save, Printer, XCircle, Search,
   Phone, MapPin, Calendar, IndianRupee, ArrowLeft, CheckCircle2,
   AlertCircle, ChevronRight, UserCheck, Trash2, Eye,
-  ShieldAlert, Plus
+  ShieldAlert, Plus, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getClients, saveClient, updateClient, deleteClient,
@@ -21,6 +22,7 @@ export default function ClientManagement({ viewMode }) {
   const isInfoMode = viewMode === 'information' || location.pathname.includes('client-information')
   const [clients, setClients] = useState(() => getClients())
   const [selectedId, setSelectedId] = useState(null)
+  const [showImportModal, setShowImportModal] = useState(false)
   const formPanelRef = useRef(null)
   const nameInputRef = useRef(null)
   const [hoveredBtn, setHoveredBtn] = useState(null)
@@ -192,9 +194,6 @@ export default function ClientManagement({ viewMode }) {
       errs.phone = 'Mobile phone number is required'
     } else if (formData.phone.replace(/\D/g, '').length < 10) {
       errs.phone = 'Enter at least 10 digits (text allowed after number)'
-    }
-    if (formData.extraPhone && !/^\d{10}$/.test(formData.extraPhone.replace(/[\s-+]/g, ''))) {
-      errs.extraPhone = 'Enter valid 10-digit other phone number'
     }
     if (formData.otherPhones && formData.otherPhones.length > 0) {
       formData.otherPhones.forEach((p, idx) => {
@@ -478,6 +477,16 @@ export default function ClientManagement({ viewMode }) {
                 <ArrowLeft size={14} />
                 <span>Dashboard</span>
               </button>
+              {!isInfoMode && (
+                <button
+                  className="btn-secondary btn-import"
+                  onClick={() => setShowImportModal(true)}
+                  title="Import clients from Excel / CSV"
+                >
+                  <Upload size={14} />
+                  <span>Import</span>
+                </button>
+              )}
               {isInfoMode ? (
                 <button className="btn-primary" onClick={() => navigate('/clients')}>
                   <UserPlus size={14} />
@@ -895,41 +904,31 @@ export default function ClientManagement({ viewMode }) {
 
                 {/* Action Buttons Row */}
                 <div className="mgmt-btn-bar" style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: '6px' }}>
-                  <button
-                    type="button"
-                    className="act-btn btn-save"
-                    onClick={handleSave}
-                    disabled={loading || !!selectedId}
-                    title={selectedId ? 'Clear selection to save a new client' : 'Save client permanently'}
-                    style={{ flex: 1, height: '36px' }}
-                  >
-                    <Save size={14} />
-                    <span>SAVE</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    className="act-btn btn-update"
-                    onClick={handleUpdate}
-                    disabled={loading || !selectedId}
-                    title={!selectedId ? 'Select a client from the table to update' : 'Update'}
-                    aria-label="Update"
-                    onMouseEnter={() => setHoveredBtn('update')}
-                    onMouseLeave={() => setHoveredBtn(null)}
-                    style={{ position: 'relative', width: '38px', height: '36px', padding: 0, flexShrink: 0 }}
-                  >
-                    <RefreshCw size={15} />
-                    {hoveredBtn === 'update' && (
-                      <span style={{
-                        position: 'absolute', bottom: 'calc(100% + 6px)', left: '50%', transform: 'translateX(-50%)',
-                        background: '#0f172a', color: '#ffffff', fontSize: '10.5px', fontWeight: '600',
-                        padding: '3px 8px', borderRadius: '4px', whiteSpace: 'nowrap', pointerEvents: 'none', zIndex: 50,
-                        boxShadow: '0 4px 8px rgba(0,0,0,0.15)'
-                      }}>
-                        Update
-                      </span>
-                    )}
-                  </button>
+                  {!selectedId ? (
+                    <button
+                      type="button"
+                      className="act-btn btn-save"
+                      onClick={handleSave}
+                      disabled={loading}
+                      title="Save client permanently"
+                      style={{ flex: 1, height: '36px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    >
+                      <Save size={14} />
+                      <span>SAVE</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="act-btn btn-save"
+                      onClick={handleUpdate}
+                      disabled={loading}
+                      title="Update client details"
+                      style={{ flex: 1, height: '36px', background: '#059669', borderColor: '#047857', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
+                    >
+                      <Save size={14} />
+                      <span>UPDATE CLIENT</span>
+                    </button>
+                  )}
 
                   {selectedId && (
                     <button
@@ -1472,6 +1471,12 @@ export default function ClientManagement({ viewMode }) {
               </div>
             </div>
           )}
+          <DataImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            entityKey="clients"
+            onImported={(count) => showToast('success', `Successfully imported ${count} client(s)!`)}
+          />
         </main>
       </>
   )

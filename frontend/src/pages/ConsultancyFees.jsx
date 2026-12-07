@@ -3,8 +3,9 @@ import { useNavigate } from 'react-router-dom'
 import {
   BadgeIndianRupee, Save, RefreshCw, Printer, XCircle, Search,
   Calendar, Phone, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock
+  IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock, Upload
 } from 'lucide-react'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getConsultancyFees, saveConsultancyFee, updateConsultancyFee,
@@ -20,6 +21,7 @@ export default function ConsultancyFees() {
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState(null)
   const [loading, setLoading] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [showDeleteModal, setShowDeleteModal] = useState(false)
   const [itemToDelete, setItemToDelete] = useState(null)
   const [receiptToPrint, setReceiptToPrint] = useState(null)
@@ -255,6 +257,15 @@ export default function ConsultancyFees() {
               </div>
             </div>
             <div className="mgmt-header-actions">
+              <button
+                type="button"
+                className="btn-secondary btn-import"
+                onClick={() => setShowImportModal(true)}
+                title="Import consultancy fees from Excel / CSV"
+              >
+                <Upload size={14} />
+                <span>Import</span>
+              </button>
               <button className="btn-secondary" onClick={() => navigate('/daily-collection')}>
                 <span>View in Daily Collections</span>
               </button>
@@ -897,6 +908,12 @@ export default function ConsultancyFees() {
               </div>
             </div>
           )}
+          <DataImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            entityKey="consultancyFees"
+            onImported={(count) => showToast('success', `Successfully imported ${count} consultancy fee record(s)!`)}
+          />
         </main>
       </>
   )

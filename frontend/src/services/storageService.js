@@ -959,11 +959,11 @@ export async function refreshDueSources() {
 // MODULE 6: DAILY COLLECTION REPORT APIS
 // -------------------------------------------------------------
 export function getDailyCollection(targetDate) {
-  const dateStr = String(targetDate || new Date().toISOString().split('T')[0])
-  const payments = getPayments().filter((p) => String(p.paymentDate) === dateStr)
-  const consultancy = getConsultancyFees().filter((c) => String(c.consultationDate) === dateStr)
+  const dateStr = String(targetDate || new Date().toISOString().split('T')[0]).slice(0, 10)
+  const payments = getPayments().filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
+  const consultancy = getConsultancyFees().filter((c) => String(c.consultationDate || c.date || '').slice(0, 10) === dateStr)
 
-  const totalCasePayments = payments.reduce((acc, p) => acc + Number(p.amount || 0), 0)
+  const totalCasePayments = payments.reduce((acc, p) => acc + Number(p.amount || p.paidAmount || 0), 0)
   const totalConsultancy = consultancy.reduce((acc, c) => acc + Number(c.amount || 0), 0)
   const grandTotal = totalCasePayments + totalConsultancy
 
@@ -1144,13 +1144,25 @@ export function deleteExpense(id) {
 export function getExpenseHeadWiseSummary() {
   const heads = getExpenseHeads()
   const expenses = getExpenses()
+  const totalsByHead = new Map()
+  for (let i = 0; i < expenses.length; i++) {
+    const e = expenses[i]
+    const key = String(e.headId || '').toLowerCase()
+    const prev = totalsByHead.get(key)
+    const amt = Number(e.amount || 0)
+    if (prev) {
+      prev.count += 1
+      prev.total += amt
+    } else {
+      totalsByHead.set(key, { count: 1, total: amt })
+    }
+  }
   return heads.map((h) => {
-    const matching = expenses.filter((e) => String(e.headId).toLowerCase() === String(h.id).toLowerCase())
-    const total = matching.reduce((acc, m) => acc + Number(m.amount || 0), 0)
+    const agg = totalsByHead.get(String(h.id || '').toLowerCase())
     return {
       ...h,
-      count: matching.length,
-      total,
+      count: agg ? agg.count : 0,
+      total: agg ? agg.total : 0,
     }
   })
 }

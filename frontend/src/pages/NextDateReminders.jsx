@@ -4,9 +4,10 @@ import {
   CalendarClock, Calendar, MessageSquare, Send, CheckCircle2,
   AlertCircle, ArrowLeft, ChevronRight, Search, Phone, User,
   Building2, Hash, Copy, Check, Clock, AlertTriangle, Printer,
-  Plus, Edit3, Trash2, RefreshCw, X, Save, RotateCcw, Scale, FileText, ChevronDown
+  Plus, Edit3, Trash2, RefreshCw, X, Save, RotateCcw, Scale, FileText, ChevronDown, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getCases, getClients, saveCase, updateCase, deleteCase,
@@ -24,6 +25,7 @@ export default function NextDateReminders() {
   const [search, setSearch] = useState('')
   const [searchMode, setSearchMode] = useState('all') // 'all' | 'clientId' | 'caseNumber'
   const [isRefreshing, setIsRefreshing] = useState(false)
+  const [showImportModal, setShowImportModal] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
   const [pageSize, setPageSize] = useState(50)
   const [toast, setToast] = useState(null)
@@ -138,7 +140,8 @@ export default function NextDateReminders() {
     if (mode === 'caseNumber') {
       return (
         (c.caseNumber && c.caseNumber.toLowerCase().includes(q)) ||
-        (c.caseNo && c.caseNo.toLowerCase().includes(q))
+        (c.caseNo && c.caseNo.toLowerCase().includes(q)) ||
+        (c.id && String(c.id).toLowerCase().includes(q))
       )
     }
     return (
@@ -613,6 +616,15 @@ export default function NextDateReminders() {
               </div>
             </div>
             <div className="mgmt-header-actions">
+              <button
+                type="button"
+                className="btn-secondary btn-import"
+                onClick={() => setShowImportModal(true)}
+                title="Import appearance dates from Excel / CSV"
+              >
+                <Upload size={14} />
+                <span>Import</span>
+              </button>
               {/* Section 4: Prominently Placed + New Entry Button */}
               <button
                 className="btn-primary"
@@ -1966,6 +1978,12 @@ export default function NextDateReminders() {
               </div>
             </div>
           )}
+          <DataImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            entityKey="appearances"
+            onImported={(count) => showToast('success', `Successfully imported ${count} appearance date(s)!`)}
+          />
         </main>
       </>
   )

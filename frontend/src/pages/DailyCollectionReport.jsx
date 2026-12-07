@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Receipt, Calendar, Printer, Download, ArrowLeft, ChevronRight,
@@ -6,30 +6,81 @@ import {
   CheckCircle2, Clock
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
-import { getDailyCollection, onStorageUpdate, initStorageSync } from '../services/storageService.js'
+import { getPayments, getConsultancyFees, onStorageUpdate } from '../services/storageService.js'
+import { api } from '../services/api.js'
 import './management.css'
 
 export default function DailyCollectionReport() {
   const navigate = useNavigate()
   const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
-  const [collectionData, setCollectionData] = useState(() => getDailyCollection(new Date().toISOString().split('T')[0]))
+  const [payments, setPayments] = useState(() => getPayments())
+  const [consultancyFees, setConsultancyFees] = useState(() => getConsultancyFees())
 
   useEffect(() => {
-    initStorageSync().then(() => {
-      setCollectionData(getDailyCollection(selectedDate))
+    Promise.all([
+      api.getPayments().catch(() => null),
+      api.getConsultancyFees().catch(() => null),
+    ]).then(([pData, cData]) => {
+      if (Array.isArray(pData)) setPayments(pData)
+      if (Array.isArray(cData)) setConsultancyFees(cData)
     }).catch(() => {})
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
     return onStorageUpdate(() => {
-      setCollectionData(getDailyCollection(selectedDate))
+      setPayments(getPayments())
+      setConsultancyFees(getConsultancyFees())
     })
-  }, [selectedDate])
+  }, [])
+
+  const collectionData = useMemo(() => {
+    const dateStr = String(selectedDate || new Date().toISOString().split('T')[0]).slice(0, 10)
+    const dayPayments = payments.filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
+    const dayConsultancy = consultancyFees.filter((c) => String(c.consultationDate || c.date || '').slice(0, 10) === dateStr)
+
+    const totalCasePayments = dayPayments.reduce((acc, p) => acc + Number(p.amount || p.paidAmount || 0), 0)
+    const totalConsultancy = dayConsultancy.reduce((acc, c) => acc + Number(c.amount || 0), 0)
+    const grandTotal = totalCasePayments + totalConsultancy
+
+    const rows = [
+      ...dayPayments.map((p) => ({
+        id: p.id,
+        type: 'Case Payment',
+        category: 'Litigation Fee',
+        refId: p.caseId,
+        tcc: p.tcc || '—',
+        idNumber: p.idNumber || '—',
+        clientName: p.clientName,
+        amount: Number(p.amount || p.paidAmount || 0),
+        mode: p.mode || 'Cash',
+        remarks: p.remarks || 'Court case appearance fee',
+        time: p.createdAt ? p.createdAt.split('T')[1]?.substring(0, 5) : '10:00',
+      })),
+      ...dayConsultancy.map((c) => ({
+        id: c.id,
+        type: 'Consultancy Fee',
+        category: 'Legal Advice',
+        refId: c.receiptNo || 'Consultancy',
+        tcc: '—',
+        idNumber: '—',
+        clientName: c.clientName,
+        amount: Number(c.amount || 0),
+        mode: c.paymentMode || 'Cash',
+        remarks: c.remarks || 'Chamber legal consultation',
+        time: c.createdAt ? c.createdAt.split('T')[1]?.substring(0, 5) : '11:00',
+      })),
+    ]
+
+    return {
+      date: dateStr,
+      rows,
+      totalCasePayments,
+      totalConsultancy,
+      grandTotal,
+      count: rows.length,
+    }
+  }, [payments, consultancyFees, selectedDate])
 
   const handleDateChange = (e) => {
-    const d = e.target.value
-    setSelectedDate(d)
-    setCollectionData(getDailyCollection(d))
+    setSelectedDate(e.target.value)
   }
 
   const handlePrint = () => {

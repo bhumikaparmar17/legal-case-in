@@ -3,14 +3,15 @@ import { useNavigate } from 'react-router-dom'
 import {
   TrendingDown, Tags, Save, RefreshCw, Printer, XCircle, Search,
   Calendar, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  IndianRupee, Trash2, Plus, Edit3, ShieldAlert, Download, Layers
+  IndianRupee, Trash2, Plus, Edit3, ShieldAlert, Download, Layers, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getExpenseHeads, saveExpenseHead, updateExpenseHead, deleteExpenseHead,
   getExpenses, saveExpense, updateExpense, deleteExpense,
-  getExpenseHeadWiseSummary, onStorageUpdate
+  onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -22,6 +23,7 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
   const [expenses, setExpenses] = useState(() => getExpenses())
   const [toast, setToast] = useState(null)
   const [search, setSearch] = useState('')
+  const [showImportModal, setShowImportModal] = useState(false)
   const [headFilter, setHeadFilter] = useState('')
   const [dateFrom, setDateFrom] = useState('')
   const [dateTo, setDateTo] = useState('')
@@ -224,29 +226,58 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
     }
   }
 
-  // Filtered expenses
-  const filteredExpenses = expenses.filter((ex) => {
+  // Filtered expenses (memoized for 15,000+ records)
+  const filteredExpenses = useMemo(() => {
     const q = search.toLowerCase()
-    const matchesSearch =
-      !search ||
-      (ex.description && ex.description.toLowerCase().includes(q)) ||
-      (ex.headName && ex.headName.toLowerCase().includes(q)) ||
-      (ex.paidTo && ex.paidTo.toLowerCase().includes(q)) ||
-      (ex.id && ex.id.toLowerCase().includes(q)) ||
-      (ex.remarks && ex.remarks.toLowerCase().includes(q))
+    return expenses.filter((ex) => {
+      const matchesSearch =
+        !q ||
+        (ex.description && ex.description.toLowerCase().includes(q)) ||
+        (ex.headName && ex.headName.toLowerCase().includes(q)) ||
+        (ex.paidTo && ex.paidTo.toLowerCase().includes(q)) ||
+        (ex.id && String(ex.id).toLowerCase().includes(q)) ||
+        (ex.remarks && ex.remarks.toLowerCase().includes(q))
 
-    const matchesHead = !headFilter || ex.headId === headFilter
-    const matchesDateFrom = !dateFrom || ex.expenseDate >= dateFrom
-    const matchesDateTo = !dateTo || ex.expenseDate <= dateTo
-    return matchesSearch && matchesHead && matchesDateFrom && matchesDateTo
-  })
+      const matchesHead = !headFilter || ex.headId === headFilter
+      const matchesDateFrom = !dateFrom || ex.expenseDate >= dateFrom
+      const matchesDateTo = !dateTo || ex.expenseDate <= dateTo
+      return matchesSearch && matchesHead && matchesDateFrom && matchesDateTo
+    })
+  }, [expenses, search, headFilter, dateFrom, dateTo])
 
   const paginatedExpenses = useMemo(() => {
     return filteredExpenses.slice((expensePage - 1) * expensePageSize, expensePage * expensePageSize)
   }, [filteredExpenses, expensePage, expensePageSize])
 
-  const totalFilteredExpense = filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0)
-  const headWiseSummary = getExpenseHeadWiseSummary()
+  const totalFilteredExpense = useMemo(
+    () => filteredExpenses.reduce((acc, e) => acc + Number(e.amount || 0), 0),
+    [filteredExpenses]
+  )
+
+  // O(N + M) single-pass head-wise aggregation
+  const headWiseSummary = useMemo(() => {
+    const totalsByHead = new Map()
+    for (let i = 0; i < expenses.length; i++) {
+      const e = expenses[i]
+      const key = String(e.headId || '').toLowerCase()
+      const prev = totalsByHead.get(key)
+      const amt = Number(e.amount || 0)
+      if (prev) {
+        prev.count += 1
+        prev.total += amt
+      } else {
+        totalsByHead.set(key, { count: 1, total: amt })
+      }
+    }
+    return heads.map((h) => {
+      const agg = totalsByHead.get(String(h.id || '').toLowerCase())
+      return {
+        ...h,
+        count: agg ? agg.count : 0,
+        total: agg ? agg.total : 0,
+      }
+    })
+  }, [heads, expenses])
 
   const handleExportCSV = () => {
     const headers = ['Expense ID', 'Date', 'Expense Head', 'Paid To', 'Mode', 'Amount (INR)', 'Description', 'Remarks']
@@ -300,6 +331,15 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
               </div>
             </div>
             <div className="mgmt-header-actions">
+              <button
+                type="button"
+                className="btn-secondary btn-import"
+                onClick={() => setShowImportModal(true)}
+                title={`Import ${activeTab === 'heads' ? 'expense heads' : 'expenses'} from Excel / CSV`}
+              >
+                <Upload size={14} />
+                <span>Import</span>
+              </button>
               <button
                 className={`btn-secondary ${activeTab === 'expenses' ? 'active-tab' : ''}`}
                 style={activeTab === 'expenses' ? { background: '#0f172a', color: '#ffffff' } : {}}
@@ -873,6 +913,14 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
               </div>
             </div>
           )}
+          <DataImportModal
+            isOpen={showImportModal}
+            onClose={() => setShowImportModal(false)}
+            entityKey={activeTab === 'heads' ? 'expenseHeads' : 'expenses'}
+            onImported={(count) =>
+              showToast('success', `Successfully imported ${count} ${activeTab === 'heads' ? 'expense head(s)' : 'expense(s)'}!`)
+            }
+          />
         </main>
       </>
   )

@@ -1,9 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
   LayoutDashboard, Briefcase, Scale, CreditCard,
   BellRing, Tv, ChevronLeft, ChevronRight,
-  BadgeIndianRupee, Users, X
+  BadgeIndianRupee, Users, X, Download, ChevronDown, Database
 } from 'lucide-react'
 
 export default function Sidebar() {
@@ -23,6 +23,82 @@ export default function Sidebar() {
 
   // Mobile drawer open state
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [showExportMenu, setShowExportMenu] = useState(false)
+  const [downloadingTable, setDownloadingTable] = useState('')
+  const [exportStatus, setExportStatus] = useState('')
+  const exportWrapRef = useRef(null)
+
+  const individualTables = [
+    { key: 'clientmaster', label: 'Client Master', enabled: true },
+    { key: 'casemaster', label: 'Case Master', enabled: true },
+    { key: 'casenext', label: 'Appearance Dates', enabled: true },
+    { key: 'billing', label: 'Bills', enabled: true },
+    { key: 'payment', label: 'Payments', enabled: true },
+    { key: 'consultancy', label: 'Consultancy Fees', enabled: true },
+    { key: 'expenseheadmaster', label: 'Expense Heads', enabled: true },
+    { key: 'expense', label: 'Expenses', enabled: true },
+    { key: 'waitinglist', label: 'Waiting List', enabled: true },
+    { key: 'announcements', label: 'TV Announcements', enabled: true },
+  ]
+
+  useEffect(() => {
+    if (!showExportMenu) return
+    const handleOutside = (e) => {
+      if (exportWrapRef.current && !exportWrapRef.current.contains(e.target)) {
+        setShowExportMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutside)
+    return () => document.removeEventListener('mousedown', handleOutside)
+  }, [showExportMenu])
+
+  const handleDownloadTable = async (tableKey, tableLabel) => {
+    if (downloadingTable) return
+    setDownloadingTable(tableKey)
+    setExportStatus('')
+    try {
+      const exporters = await import('../utils/exportDatabaseExcel.js')
+      const fnMap = {
+        clientmaster: exporters.downloadClientMasterExcel,
+        casemaster: exporters.downloadCaseMasterExcel,
+        casenext: exporters.downloadAppearanceDatesExcel,
+        billing: exporters.downloadBillsExcel,
+        payment: exporters.downloadPaymentsExcel,
+        consultancy: exporters.downloadConsultancyFeesExcel,
+        expenseheadmaster: exporters.downloadExpenseHeadsExcel,
+        expense: exporters.downloadExpensesExcel,
+        waitinglist: exporters.downloadWaitingListExcel,
+        announcements: exporters.downloadAnnouncementsExcel,
+      }
+      const fn = fnMap[tableKey]
+      if (!fn) return
+      const res = await fn()
+      setExportStatus(`Downloaded ${res.count} ${tableLabel} rows`)
+      setTimeout(() => setExportStatus(''), 3500)
+    } catch {
+      setExportStatus('Download failed')
+      setTimeout(() => setExportStatus(''), 3500)
+    } finally {
+      setDownloadingTable('')
+    }
+  }
+
+  const handleCompleteBackup = async () => {
+    if (downloadingTable) return
+    setDownloadingTable('complete')
+    setExportStatus('')
+    try {
+      const { downloadCompleteDatabaseExcel } = await import('../utils/exportDatabaseExcel.js')
+      const res = await downloadCompleteDatabaseExcel()
+      setExportStatus(`Backup downloaded (${res.sheets} sheets, ${res.totalRows} rows)`)
+      setTimeout(() => setExportStatus(''), 4000)
+    } catch {
+      setExportStatus('Download failed')
+      setTimeout(() => setExportStatus(''), 3500)
+    } finally {
+      setDownloadingTable('')
+    }
+  }
 
   // Synchronize state across tabs and windows
   useEffect(() => {
@@ -177,6 +253,137 @@ export default function Sidebar() {
 
               return btn
             })}
+
+            {/* Export Database to Excel Dropdown */}
+            <div ref={exportWrapRef} style={{ position: 'relative', marginTop: '6px', paddingTop: '6px', borderTop: '1px solid rgba(148, 163, 184, 0.22)' }}>
+              <button
+                type="button"
+                className={`rail-btn ${showExportMenu ? 'active' : ''}`}
+                onClick={() => setShowExportMenu((prev) => !prev)}
+                title="Export Database to Excel"
+              >
+                <Download size={17} />
+                <span className="rail-label" style={{ flex: 1, textAlign: 'left' }}>Export Database</span>
+                {expanded && (
+                  <ChevronDown
+                    size={14}
+                    style={{
+                      transform: showExportMenu ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: 'transform 0.15s ease',
+                    }}
+                  />
+                )}
+                <span className="rail-tip">Export DB</span>
+              </button>
+
+              {showExportMenu && (
+                <div
+                  style={{
+                    ...(expanded
+                      ? {
+                          marginTop: '6px',
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          padding: '8px',
+                          boxShadow: '0 8px 20px rgba(15, 23, 42, 0.12)',
+                        }
+                      : {
+                          position: 'fixed',
+                          left: '72px',
+                          bottom: '56px',
+                          width: '235px',
+                          zIndex: 1200,
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '10px',
+                          padding: '10px',
+                          boxShadow: '0 14px 32px rgba(15, 23, 42, 0.22)',
+                        }),
+                  }}
+                >
+                  <button
+                    type="button"
+                    disabled={downloadingTable === 'complete'}
+                    onClick={handleCompleteBackup}
+                    title="Download all 10 tables in one Excel (.xlsx) workbook"
+                    style={{
+                      width: '100%',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      gap: '7px',
+                      padding: '8px 10px',
+                      borderRadius: '6px',
+                      border: '1px solid #2563eb',
+                      background: '#1d4ed8',
+                      color: '#ffffff',
+                      fontSize: '11.5px',
+                      fontWeight: '700',
+                      cursor: downloadingTable === 'complete' ? 'wait' : 'pointer',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                      <Database size={13} />
+                      <span>Complete Data Backup</span>
+                    </span>
+                    <span style={{ fontSize: '10.5px', opacity: 0.9 }}>
+                      {downloadingTable === 'complete' ? '...' : '.xlsx'}
+                    </span>
+                  </button>
+
+                  <div style={{ fontSize: '10px', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', marginBottom: '5px', paddingLeft: '2px' }}>
+                    Download Individual Data
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '250px', overflowY: 'auto' }}>
+                    {individualTables.map((tbl) => (
+                      <button
+                        key={tbl.key}
+                        type="button"
+                        disabled={!tbl.enabled || downloadingTable === tbl.key}
+                        onClick={() => {
+                          if (tbl.enabled) {
+                            handleDownloadTable(tbl.key, tbl.label)
+                          }
+                        }}
+                        style={{
+                          width: '100%',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'space-between',
+                          padding: '6px 8px',
+                          borderRadius: '6px',
+                          border: tbl.enabled ? '1px solid #bfdbfe' : '1px solid #f1f5f9',
+                          background: tbl.enabled ? '#eff6ff' : '#f8fafc',
+                          color: tbl.enabled ? '#1d4ed8' : '#94a3b8',
+                          fontSize: '11.5px',
+                          fontWeight: tbl.enabled ? '700' : '500',
+                          cursor: tbl.enabled ? 'pointer' : 'not-allowed',
+                          textAlign: 'left',
+                        }}
+                        title={tbl.enabled ? `Download full ${tbl.label} Excel (.xlsx)` : `${tbl.label} (Disabled for now)`}
+                      >
+                        <span>{tbl.label}</span>
+                        {tbl.enabled && (
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: '3px', fontSize: '10.5px' }}>
+                            <Download size={11} />
+                            <span>{downloadingTable === tbl.key ? '...' : '.xlsx'}</span>
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+
+                  {exportStatus && (
+                    <div style={{ marginTop: '6px', fontSize: '11px', fontWeight: '600', color: '#15803d', textAlign: 'center' }}>
+                      {exportStatus}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           </nav>
         </div>
 

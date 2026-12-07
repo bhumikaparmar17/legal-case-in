@@ -187,3 +187,30 @@ CREATE TABLE IF NOT EXISTS `Announcements` (
   `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 11. Table: client_extra_contacts
+-- Stores additional client phone numbers and references (JSON arrays)
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `client_extra_contacts` (
+  `ClientId` INT NOT NULL,
+  `OtherPhonesJson` TEXT DEFAULT NULL,
+  `OtherRefsJson` TEXT DEFAULT NULL,
+  PRIMARY KEY (`ClientId`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 12. Table: advocate_settings
+-- Stores advocate chamber profile and admin login credentials
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `advocate_settings` (
+  `ID` INT NOT NULL,
+  `Name` VARCHAR(255) NOT NULL,
+  `Chamber` VARCHAR(255) NOT NULL,
+  `Address` TEXT NOT NULL,
+  `Phone` VARCHAR(64) NOT NULL,
+  `Username` VARCHAR(100) NOT NULL,
+  `PasswordHash` VARCHAR(255) NOT NULL,
+  `UpdatedAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`ID`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
