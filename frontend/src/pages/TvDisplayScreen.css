@@ -910,3 +910,42 @@
   0% { width: 0%; }
   100% { width: 100%; }
 }
+
+/* Mobile / Tablet Responsiveness (Desktop & TV > 900px untouched) */
+@media (max-width: 900px) {
+  .tv-shell {
+    height: auto;
+    min-height: 100vh;
+    overflow-y: auto;
+    padding: 12px;
+  }
+  .tv-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .tv-header-right {
+    width: 100%;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .tv-announcement-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .tv-queue-grid {
+    grid-template-columns: 1fr;
+  }
+  .tv-footer {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+  .tv-footer-left,
+  .tv-footer-right {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+}

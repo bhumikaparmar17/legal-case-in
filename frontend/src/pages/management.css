@@ -1006,3 +1006,45 @@
   .mgmt-btn-bar { grid-template-columns: 1fr 1fr; gap: 8px; }
   .mgmt-icon-badge { display: none; }
 }
+
+/* =====================================================================
+   MOBILE RESPONSIVE OVERRIDES (Desktop / Laptop > 1024px untouched)
+   ===================================================================== */
+.form-row-3 {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 768px) {
+  .dash.mgmt-page {
+    padding: 14px 12px 24px;
+  }
+  .mgmt-modal-box {
+    width: 95% !important;
+    max-width: calc(100vw - 20px) !important;
+  }
+  .reminder-pdf-card {
+    grid-template-columns: 1fr !important;
+    gap: 8px !important;
+  }
+  .pdf-sheet-panel {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  .pdf-sheet-panel > div {
+    min-width: 640px;
+  }
+  .ledger-summary-grid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+}
+
+@media (max-width: 600px) {
+  .form-row-3 {
+    grid-template-columns: 1fr;
+  }
+  .ledger-summary-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

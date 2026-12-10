@@ -1139,7 +1139,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                   </div>
 
                   {/* Contract Amount, Additional Charges, Discount */}
-                  <div className="form-row-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+                  <div className="form-row-3">
                     <div className="form-field">
                       <label className="field-lbl">Contract (₹)</label>
                       <input
@@ -1196,7 +1196,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                   </div>
 
                   {/* Paid, Due & Status Row */}
-                  <div className="form-row-3" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
+                  <div className="form-row-3">
                     <div className="form-field">
                       <label className="field-lbl" style={{ color: '#15803d', fontWeight: '700' }}>Paid (₹)</label>
                       <input
@@ -1944,6 +1944,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                         }}
                       >
                         <div
+                          className="ledger-summary-grid"
                           style={{
                             display: 'grid',
                             gridTemplateColumns: '1.6fr 1.1fr 1.2fr 1.2fr 1.2fr',

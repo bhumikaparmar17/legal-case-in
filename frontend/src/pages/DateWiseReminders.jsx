@@ -354,7 +354,7 @@ export default function DateWiseReminders() {
               </button>
             </div>
 
-            <div style={{ width: '320px', position: 'relative' }}>
+            <div style={{ width: '320px', maxWidth: '100%', position: 'relative' }}>
               <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input
                 type="text"
@@ -391,6 +391,7 @@ export default function DateWiseReminders() {
                   {paginatedReminders.map((rem, idx) => (
                     <div
                       key={rem.id}
+                      className="reminder-pdf-card"
                       style={{
                         border: '1.5px solid #0f172a',
                         borderRadius: '4px',
