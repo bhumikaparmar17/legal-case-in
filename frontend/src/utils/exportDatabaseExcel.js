@@ -277,7 +277,7 @@ async function prepareWaitingListSheet() {
 
   const headers = [
     'Queue ID', 'Client Name', 'Phone No', 'Address / Purpose', 'Queue Date',
-    'Time Slot', 'Consultancy Type', 'Status',
+    'Time Slot', 'Consultancy Type', 'Consultancy Fee', 'Status',
   ]
   const rows = (list || []).map((w) => ({
     'Queue ID': w.id || '',
@@ -287,6 +287,7 @@ async function prepareWaitingListSheet() {
     'Queue Date': w.date || w.queueDate || '',
     'Time Slot': w.timeSlot || '',
     'Consultancy Type': w.consultancyType || 'Conference',
+    'Consultancy Fee': Number(w.consultancyFee ?? w.fee ?? 0) || 0,
     'Status': w.status || 'Waiting',
   }))
 

@@ -406,6 +406,13 @@ export default function DateWiseReminders() {
                       <div>
                         <strong>{(safePage - 1) * pageSize + idx + 1}. Client Name :</strong>{' '}
                         <span style={{ fontWeight: '700', color: '#0f172a' }}>{rem.clientName}</span>
+                        {(rem.caseNo || rem.courtName || rem.courtNo) && (
+                          <div style={{ fontSize: '12px', color: '#475569', marginTop: '3px' }}>
+                            {rem.caseNo ? <span><strong>Case No:</strong> {rem.caseNo}</span> : null}
+                            {rem.caseNo && (rem.courtName || rem.courtNo) ? ' · ' : ''}
+                            {(rem.courtName || rem.courtNo) ? <span><strong>Court:</strong> {rem.courtName || rem.courtNo}</span> : null}
+                          </div>
+                        )}
                       </div>
 
                       {/* Mob. No.- */}
@@ -486,7 +493,9 @@ export default function DateWiseReminders() {
                       <th style={{ width: '45px' }}>#</th>
                       <th style={{ width: '95px' }}>DATE</th>
                       <th>CLIENT NAME</th>
-                      <th style={{ width: '110px' }}>MOB. NO.</th>
+                      <th style={{ width: '130px' }}>CASE NO.</th>
+                      <th style={{ width: '125px' }}>COURT NO.</th>
+                      <th style={{ width: '120px' }}>MOB. NO.</th>
                       <th>REASONS</th>
                       <th style={{ width: '120px', textAlign: 'center' }}>ACTIONS</th>
                     </tr>
@@ -494,7 +503,7 @@ export default function DateWiseReminders() {
                   <tbody>
                     {filteredReminders.length === 0 ? (
                       <tr>
-                        <td colSpan={6} className="empty-table-cell">
+                        <td colSpan={8} className="empty-table-cell">
                           <AlertCircle size={18} className="empty-ic" />
                           <span>No reminders scheduled for this criteria.</span>
                         </td>
@@ -505,6 +514,8 @@ export default function DateWiseReminders() {
                           <td><b>{(safePage - 1) * pageSize + idx + 1}</b></td>
                           <td><span className="cell-date">{rem.date || rem.nextDate || rem.hearingDate || '—'}</span></td>
                           <td><strong className="primary-text">{rem.clientName}</strong></td>
+                          <td><span style={{ fontSize: '12.5px', fontWeight: '600', color: '#0f172a' }}>{rem.caseNo || '—'}</span></td>
+                          <td><span style={{ fontSize: '12.5px', fontWeight: '600', color: '#334155' }}>{rem.courtName || rem.courtNo || '—'}</span></td>
                           <td><span className="cell-phone">{rem.phone || '—'}</span></td>
                           <td><span style={{ fontSize: '13px', color: '#334155' }}>{rem.reasons || rem.for || rem.stage || '—'}</span></td>
                           <td style={{ textAlign: 'center' }}>

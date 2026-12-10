@@ -408,19 +408,20 @@ export const IMPORT_CONFIGS = {
   waitingList: {
     title: 'Import Waiting List',
     preferredSheets: ['Waiting List', 'WaitingList'],
-    sampleHeaders: ['Client Name', 'Phone No', 'Address / Purpose', 'Queue Date', 'Time Slot', 'Consultancy Type', 'Status'],
-    sampleRow: ['Ramesh Kumar', '9876543210', 'Bail Consultation', '2026-12-07', '11:30 AM', 'Conference', 'Waiting'],
+    sampleHeaders: ['Client Name', 'Phone No', 'Address / Purpose', 'Queue Date', 'Time Slot', 'Consultancy Type', 'Consultancy Fee', 'Status'],
+    sampleRow: ['Ramesh Kumar', '9876543210', 'Bail Consultation', '2026-12-07', '11:30 AM', 'Conference', '500', 'Waiting'],
     previewColumns: [
       { key: 'clientName', label: 'Client Name' },
       { key: 'phone', label: 'Phone No' },
       { key: 'date', label: 'Queue Date' },
-      { key: 'timeSlot', label: 'Time Slot' },
+      { key: 'consultancyFee', label: 'Fee (₹)' },
       { key: 'status', label: 'Status' },
     ],
     mapRow: (rowMap) => {
       const clientName = toStr(pickField(rowMap, ['Client Name', 'ClientName', 'Name']))
       if (!clientName) return null
       const date = toIsoDate(pickField(rowMap, ['Queue Date', 'QueueDate', 'Date']), true)
+      const fee = toNum(pickField(rowMap, ['Consultancy Fee', 'ConsultancyFee', 'Fee', 'Amount']), 0)
       return {
         clientName,
         name: clientName,
@@ -430,6 +431,8 @@ export const IMPORT_CONFIGS = {
         queueDate: date,
         timeSlot: toStr(pickField(rowMap, ['Time Slot', 'TimeSlot', 'Time'])),
         consultancyType: toStr(pickField(rowMap, ['Consultancy Type', 'ConsultancyType', 'Type'])) || 'Conference',
+        consultancyFee: fee,
+        fee,
         status: toStr(pickField(rowMap, ['Status'])) || 'Waiting',
       }
     },
