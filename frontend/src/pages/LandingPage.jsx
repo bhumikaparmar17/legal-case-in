@@ -241,7 +241,7 @@ export default function LandingPage() {
           <div>
             <div className="lp-eyebrow lp-hero-stagger-1">
               <ShieldCheck size={14} />
-              <span>Advocate High Court &amp; District Judges Court</span>
+              <span>Advocate High Court, Contai Court &amp; District Judges Court</span>
             </div>
 
             <h1 className="lp-hero-title lp-hero-stagger-2">
