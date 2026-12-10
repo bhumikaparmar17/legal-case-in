@@ -1,9 +1,10 @@
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Scale, Bell, LogOut, MapPin, Search, ChevronDown, Calendar, ShieldCheck, X, Menu, Settings, KeyRound, CheckCircle2 } from 'lucide-react'
+import { Scale, Bell, LogOut, MapPin, Search, ChevronDown, Calendar, ShieldCheck, X, Menu, Settings, KeyRound, CheckCircle2, CheckCheck } from 'lucide-react'
 import { useAuth } from '../context/AuthContext.jsx'
 import { ALL_MODULES, setOfficeProfile } from '../data/menu.js'
 import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
+import { getAnnouncements, getCases, getWaitingList, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
 
 // Map module slugs to their actual routes
@@ -43,6 +44,17 @@ export default function Topbar() {
   const navigate = useNavigate()
   const [now, setNow] = useState(new Date())
   const [open, setOpen] = useState(false)
+  const [notifOpen, setNotifOpen] = useState(false)
+  const [readNotifIds, setReadNotifIds] = useState(() => {
+    try {
+      const saved = localStorage.getItem('legalcase_read_notifications_v1')
+      return saved ? JSON.parse(saved) : []
+    } catch {
+      return []
+    }
+  })
+  const [notifVersion, setNotifVersion] = useState(0)
+  const notifRef = useRef(null)
 
   // Search state
   const [query, setQuery] = useState('')
@@ -54,8 +66,89 @@ export default function Topbar() {
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 10000)
-    return () => clearInterval(t)
+    const unsub = onStorageUpdate(() => setNotifVersion((v) => v + 1))
+    return () => {
+      clearInterval(t)
+      unsub()
+    }
   }, [])
+
+  useEffect(() => {
+    const handleOutsideNotif = (e) => {
+      if (notifRef.current && !notifRef.current.contains(e.target)) {
+        setNotifOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideNotif)
+    return () => document.removeEventListener('mousedown', handleOutsideNotif)
+  }, [])
+
+  const notifications = (() => {
+    void notifVersion
+    const todayStr = new Date().toISOString().split('T')[0]
+    const list = []
+    const todayHearings = getCases().filter((c) => c.nextDate === todayStr).length
+    if (todayHearings > 0) {
+      list.push({
+        id: `hearings-${todayStr}`,
+        title: `Today's Court Hearings (${todayHearings})`,
+        message: `${todayHearings} case(s) listed for appearance on ${todayStr}.`,
+        time: 'Today',
+        route: '/module/case-next-entry',
+      })
+    }
+    const activeWaiting = getWaitingList().filter((w) => (w.status || 'Waiting') !== 'Completed').length
+    if (activeWaiting > 0) {
+      list.push({
+        id: `waiting-${todayStr}-${activeWaiting}`,
+        title: `Chamber Waiting Queue (${activeWaiting})`,
+        message: `${activeWaiting} client(s) currently waiting in chamber queue.`,
+        time: 'Live Queue',
+        route: '/waiting-list',
+      })
+    }
+    getAnnouncements().slice(0, 3).forEach((a) => {
+      list.push({
+        id: `ann-${a.id}`,
+        title: a.headline || 'Chamber Notice',
+        message: a.text || a.message || '',
+        time: a.date || 'Notice',
+        route: '/waiting-list',
+      })
+    })
+    list.push({
+      id: `sync-status-${todayStr}`,
+      title: 'Court Listings Up to Date',
+      message: 'All daily court listings are up to date.',
+      time: 'System Status',
+    })
+    return list
+  })()
+
+  const unreadCount = notifications.filter((n) => !readNotifIds.includes(n.id)).length
+
+  const markNotificationRead = (id) => {
+    setReadNotifIds((prev) => {
+      if (prev.includes(id)) return prev
+      const next = [...prev, id]
+      try {
+        localStorage.setItem('legalcase_read_notifications_v1', JSON.stringify(next))
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
+
+  const markAllNotificationsRead = () => {
+    const allIds = Array.from(new Set([...readNotifIds, ...notifications.map((n) => n.id)]))
+    setReadNotifIds(allIds)
+    try {
+      localStorage.setItem('legalcase_read_notifications_v1', JSON.stringify(allIds))
+    } catch {
+      // ignore
+    }
+  }
 
   // Live-filter modules on every keystroke
   const handleSearchChange = (val) => {
@@ -385,15 +478,208 @@ export default function Topbar() {
           </div>
         </div>
 
-        <button
-          className="tb-icon-btn"
-          onClick={() => alert('Notifications — All daily court listings are up to date')}
-          aria-label="Notifications"
-          title="Notifications"
-        >
-          <Bell size={15} />
-          <span className="tb-notif-dot" />
-        </button>
+        <div ref={notifRef} style={{ position: 'relative' }}>
+          <button
+            type="button"
+            className="tb-icon-btn"
+            onClick={() => {
+              setNotifOpen((prev) => !prev)
+              setOpen(false)
+            }}
+            aria-label="Notifications"
+            aria-expanded={notifOpen}
+            title="Notifications"
+          >
+            <Bell size={15} />
+            {unreadCount > 0 && <span className="tb-notif-dot" />}
+          </button>
+
+          {notifOpen && (
+            <div
+              style={{
+                position: 'absolute',
+                top: 'calc(100% + 8px)',
+                right: 0,
+                width: '340px',
+                maxWidth: 'calc(100vw - 24px)',
+                background: '#ffffff',
+                border: '1px solid #cbd5e1',
+                borderRadius: '12px',
+                boxShadow: '0 16px 36px rgba(15, 23, 42, 0.18)',
+                zIndex: 120,
+                overflow: 'hidden',
+              }}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  padding: '11px 14px',
+                  background: '#f8fafc',
+                  borderBottom: '1px solid #e2e8f0',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                  <Bell size={14} color="#0f172a" />
+                  <strong style={{ fontSize: '13.5px', color: '#0f172a' }}>Notifications</strong>
+                  {unreadCount > 0 && (
+                    <span
+                      style={{
+                        fontSize: '11px',
+                        fontWeight: '800',
+                        padding: '1px 7px',
+                        borderRadius: '999px',
+                        background: '#fee2e2',
+                        color: '#dc2626',
+                      }}
+                    >
+                      {unreadCount} New
+                    </span>
+                  )}
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  {unreadCount > 0 && (
+                    <button
+                      type="button"
+                      onClick={markAllNotificationsRead}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '4px',
+                        border: '1px solid #cbd5e1',
+                        background: '#ffffff',
+                        color: '#0f766e',
+                        fontSize: '11px',
+                        fontWeight: '700',
+                        padding: '3px 8px',
+                        borderRadius: '6px',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <CheckCheck size={12} />
+                      <span>Mark all read</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setNotifOpen(false)}
+                    aria-label="Close notifications"
+                    style={{
+                      width: '24px',
+                      height: '24px',
+                      borderRadius: '6px',
+                      border: 'none',
+                      background: 'transparent',
+                      color: '#64748b',
+                      cursor: 'pointer',
+                      display: 'grid',
+                      placeItems: 'center',
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+              </div>
+
+              <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
+                {notifications.map((item) => {
+                  const isRead = readNotifIds.includes(item.id)
+                  return (
+                    <div
+                      key={item.id}
+                      style={{
+                        padding: '11px 14px',
+                        borderBottom: '1px solid #f1f5f9',
+                        background: isRead ? '#ffffff' : '#f8fafc',
+                        display: 'flex',
+                        flexDirection: 'column',
+                        gap: '4px',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                        <div
+                          onClick={() => {
+                            markNotificationRead(item.id)
+                            if (item.route) {
+                              setNotifOpen(false)
+                              navigate(item.route)
+                            }
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '6px',
+                            cursor: item.route ? 'pointer' : 'default',
+                            flex: 1,
+                          }}
+                        >
+                          {!isRead && (
+                            <span
+                              style={{
+                                width: '7px',
+                                height: '7px',
+                                borderRadius: '50%',
+                                background: '#2563eb',
+                                flexShrink: 0,
+                              }}
+                            />
+                          )}
+                          <strong style={{ fontSize: '12.5px', color: isRead ? '#475569' : '#0f172a' }}>
+                            {item.title}
+                          </strong>
+                        </div>
+                        <span style={{ fontSize: '10.5px', color: '#94a3b8', whiteSpace: 'nowrap', flexShrink: 0 }}>
+                          {item.time}
+                        </span>
+                      </div>
+
+                      <p
+                        onClick={() => {
+                          markNotificationRead(item.id)
+                          if (item.route) {
+                            setNotifOpen(false)
+                            navigate(item.route)
+                          }
+                        }}
+                        style={{
+                          margin: 0,
+                          fontSize: '12px',
+                          color: isRead ? '#64748b' : '#334155',
+                          lineHeight: 1.4,
+                          cursor: item.route ? 'pointer' : 'default',
+                        }}
+                      >
+                        {item.message}
+                      </p>
+
+                      {!isRead && (
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '2px' }}>
+                          <button
+                            type="button"
+                            onClick={() => markNotificationRead(item.id)}
+                            style={{
+                              border: 'none',
+                              background: 'transparent',
+                              color: '#2563eb',
+                              fontSize: '11px',
+                              fontWeight: '700',
+                              cursor: 'pointer',
+                              padding: '2px 0',
+                            }}
+                          >
+                            Mark as read
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          )}
+        </div>
 
         <div className="tb-user-wrapper">
           <button
