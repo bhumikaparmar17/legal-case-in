@@ -3,9 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import {
   BadgeIndianRupee, Save, RefreshCw, Printer, XCircle, Search,
   Calendar, Phone, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock, Upload
+  IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock, Upload, Scale
 } from 'lucide-react'
 import DataImportModal from '../components/DataImportModal.jsx'
+import Pagination from '../components/Pagination.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getConsultancyFees, saveConsultancyFee, updateConsultancyFee,
@@ -31,6 +32,10 @@ export default function ConsultancyFees() {
   const [queueDateFilter, setQueueDateFilter] = useState('')
   const [queueStatusFilter, setQueueStatusFilter] = useState('All')
   const [queueSearch, setQueueSearch] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
+  const [queuePage, setQueuePage] = useState(1)
+  const [queuePageSize, setQueuePageSize] = useState(25)
 
   // Form State - IMPORTANT: NO CASE ID FIELD
   const getInitialForm = () => ({
@@ -78,7 +83,7 @@ export default function ConsultancyFees() {
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: null }))
   }
 
-  const validateForm = () => {
+  const validateForm = (allowZeroAmount = false) => {
     const errs = {}
     if (!formData.clientName.trim()) errs.clientName = 'Client Name is required'
     if (!formData.phone.trim()) {
@@ -86,7 +91,11 @@ export default function ConsultancyFees() {
     } else if (!/^\d{10}$/.test(formData.phone.replace(/[\s-+]/g, ''))) {
       errs.phone = 'Enter valid 10-digit mobile number'
     }
-    if (!formData.amount || Number(formData.amount) <= 0) {
+    if (allowZeroAmount) {
+      if (formData.amount !== '' && Number(formData.amount) < 0) {
+        errs.amount = 'Enter valid consultancy fee amount'
+      }
+    } else if (!formData.amount || Number(formData.amount) <= 0) {
       errs.amount = 'Enter valid consultancy fee amount'
     }
     if (!formData.consultationDate) errs.consultationDate = 'Date is required'
@@ -100,12 +109,12 @@ export default function ConsultancyFees() {
       clientName: rec.clientName || '',
       phone: rec.phone || '',
       consultationDate: rec.consultationDate || '',
-      amount: String(rec.amount || ''),
+      amount: Number(rec.amount || 0) > 0 ? String(rec.amount) : '',
       paymentMode: rec.paymentMode || 'Cash',
       remarks: rec.remarks || '',
     })
     setErrors({})
-    showToast('info', `Selected consultation receipt ${rec.id}`)
+    showToast('info', `Selected consultation record ${rec.id}`)
   }
 
   const handleClear = () => {
@@ -165,12 +174,13 @@ export default function ConsultancyFees() {
   }
 
   const handleUseQueueClient = (item) => {
+    const itemFee = Number(item.consultancyFee ?? item.fee ?? 0)
     setSelectedId(null)
     setFormData({
       clientName: item.clientName || item.name || '',
       phone: (item.phone || item.phoneNo || item.mobile || '').replace(/\D/g, '').slice(-10),
       consultationDate: item.date || item.queueDate || new Date().toISOString().split('T')[0],
-      amount: '',
+      amount: itemFee > 0 ? String(itemFee) : '',
       paymentMode: 'Cash',
       remarks: item.address || item.purpose || '',
     })
@@ -205,16 +215,39 @@ export default function ConsultancyFees() {
       return Number(b.id) - Number(a.id)
     })
 
-  const filteredRecords = records.filter((r) => {
+  const combinedRecords = records.map((r) => ({
+    ...r,
+    receiptNo: r.receiptNo && /^REC-CF-/i.test(r.receiptNo) ? r.receiptNo : `REC-${r.id}`,
+    status: r.status || 'Completed',
+  }))
+
+  const filteredRecords = combinedRecords.filter((r) => {
     const q = search.toLowerCase()
     return (
       (r.clientName && r.clientName.toLowerCase().includes(q)) ||
       (r.phone && r.phone.includes(q)) ||
       (r.id && r.id.toLowerCase().includes(q)) ||
+      (r.receiptNo && r.receiptNo.toLowerCase().includes(q)) ||
+      (r.paymentMode && r.paymentMode.toLowerCase().includes(q)) ||
       (r.remarks && r.remarks.toLowerCase().includes(q)) ||
-      (r.consultationDate && r.consultationDate.includes(q))
+      (r.consultationDate && r.consultationDate.includes(q)) ||
+      (r.status && r.status.toLowerCase().includes(q))
     )
   })
+
+  const totalRegisterPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize))
+  const safeRegisterPage = Math.min(currentPage, totalRegisterPages)
+  const paginatedRecords = filteredRecords.slice(
+    (safeRegisterPage - 1) * pageSize,
+    safeRegisterPage * pageSize
+  )
+
+  const totalQueuePages = Math.max(1, Math.ceil(filteredQueue.length / queuePageSize))
+  const safeQueuePage = Math.min(queuePage, totalQueuePages)
+  const paginatedQueue = filteredQueue.slice(
+    (safeQueuePage - 1) * queuePageSize,
+    safeQueuePage * queuePageSize
+  )
 
   const totalConsultancyAmt = filteredRecords.reduce((acc, r) => acc + Number(r.amount || 0), 0)
 
@@ -286,7 +319,7 @@ export default function ConsultancyFees() {
           )}
 
           {/* Important Rule Notice */}
-          <div style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+          <div className="no-print" style={{ background: '#f0fdfa', border: '1px solid #99f6e4', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '10px' }}>
             <ShieldCheck size={18} color="#0d9488" />
             <span style={{ fontSize: '13px', color: '#134e4a' }}>
               <strong>Notice:</strong> Consultancy-only records represent advisory consultations that do not enter court litigation. As per system rules, no Case Master record or Case ID is generated for these entries. They feed automatically into the Daily Collection Report.
@@ -460,7 +493,7 @@ export default function ConsultancyFees() {
                         background: '#fee2e2', color: '#dc2626', borderColor: '#fca5a5'
                       }}
                       onClick={() => {
-                        const r = records.find((x) => x.id === selectedId)
+                        const r = combinedRecords.find((x) => x.id === selectedId)
                         if (r) {
                           setItemToDelete(r)
                           setShowDeleteModal(true)
@@ -558,67 +591,111 @@ export default function ConsultancyFees() {
                     <Search size={14} className="search-ic" />
                     <input
                       type="text"
-                      placeholder="Search by client name, mobile, date, or advice topic..."
+                      placeholder="Search by Fee ID, Receipt No, client name, mobile, date, mode, or topic..."
                       value={search}
-                      onChange={(e) => setSearch(e.target.value)}
+                      onChange={(e) => {
+                        setSearch(e.target.value)
+                        setCurrentPage(1)
+                      }}
                       className="table-search-input"
                     />
-                    {search && <button className="clear-search-btn" onClick={() => setSearch('')}>×</button>}
+                    {search && (
+                      <button
+                        className="clear-search-btn"
+                        onClick={() => {
+                          setSearch('')
+                          setCurrentPage(1)
+                        }}
+                      >
+                        ×
+                      </button>
+                    )}
                   </div>
 
                   <div className="table-scroll-container">
                     <table className="mgmt-table">
                       <thead>
                         <tr>
-                          <th style={{ width: '65px', textAlign: 'center' }}>SL NO.</th>
+                          <th style={{ width: '55px', textAlign: 'center' }}>SL NO.</th>
+                          <th style={{ width: '88px' }}>FEE ID</th>
+                          <th style={{ width: '115px' }}>RECEIPT NO</th>
                           <th>CLIENT NAME</th>
-                          <th style={{ width: '105px' }}>PHONE</th>
-                          <th style={{ width: '90px' }}>DATE</th>
-                          <th>LEGAL ADVICE SUBJECT</th>
-                          <th style={{ width: '90px', textAlign: 'right' }}>FEE (₹)</th>
-                          <th style={{ width: '70px', textAlign: 'center' }}>ACTION</th>
+                          <th style={{ width: '115px' }}>PHONE NO.</th>
+                          <th style={{ width: '105px' }}>CONSULTATION DATE</th>
+                          <th style={{ width: '92px' }}>STATUS</th>
+                          <th style={{ width: '115px' }}>PAYMENT MODE</th>
+                          <th>REMARKS</th>
+                          <th style={{ width: '92px', textAlign: 'right' }}>AMOUNT (₹)</th>
+                          <th style={{ width: '86px', textAlign: 'center' }}>ACTION</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredRecords.length === 0 ? (
+                        {paginatedRecords.length === 0 ? (
                           <tr>
-                            <td colSpan={7} className="empty-table-cell">
+                            <td colSpan={11} className="empty-table-cell">
                               <AlertCircle size={18} className="empty-ic" />
                               <span>No consultancy fee records match your search query.</span>
                             </td>
                           </tr>
                         ) : (
-                          filteredRecords.map((rec, idx) => {
+                          paginatedRecords.map((rec, idx) => {
                             const isSelected = rec.id === selectedId
+                            const slNo = (safeRegisterPage - 1) * pageSize + idx + 1
                             return (
                               <tr
                                 key={rec.id}
                                 className={`table-row-clickable ${isSelected ? 'row-selected' : ''}`}
                                 onClick={() => handleSelectRecord(rec)}
                               >
-                                <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{idx + 1}</td>
+                                <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{slNo}</td>
+                                <td><span style={{ fontWeight: '700', color: '#2563eb', fontSize: '12px' }}>{rec.id}</span></td>
+                                <td><span style={{ fontSize: '12px', color: '#334155', fontWeight: '600' }}>{rec.receiptNo || `REC-${rec.id}`}</span></td>
                                 <td><strong className="primary-text">{rec.clientName}</strong></td>
-                                <td><span className="cell-phone">{rec.phone}</span></td>
-                                <td><span className="cell-date">{rec.consultationDate}</span></td>
+                                <td><span className="cell-phone">{rec.phone || '—'}</span></td>
+                                <td><span className="cell-date">{rec.consultationDate || '—'}</span></td>
+                                <td>
+                                  <span style={{
+                                    display: 'inline-block', padding: '2px 8px', borderRadius: '999px', fontSize: '11px', fontWeight: '700',
+                                    background: '#dcfce7', color: '#166534', border: '1px solid #86efac',
+                                  }}>
+                                    {rec.status || 'Completed'}
+                                  </span>
+                                </td>
+                                <td><span style={{ fontSize: '12px', color: '#334155', fontWeight: '600' }}>{rec.paymentMode || 'Cash'}</span></td>
                                 <td><span style={{ fontSize: '12px', color: '#475569' }}>{rec.remarks || 'General advice'}</span></td>
                                 <td style={{ textAlign: 'right' }}>
-                                  <span style={{ color: '#0d9488', fontWeight: '800', fontSize: '13px' }}>
+                                  <span style={{ color: Number(rec.amount || 0) > 0 ? '#0d9488' : '#64748b', fontWeight: '800', fontSize: '13px' }}>
                                     ₹{Number(rec.amount || 0).toLocaleString('en-IN')}
                                   </span>
                                 </td>
                                 <td style={{ textAlign: 'center' }}>
-                                  <button
-                                    type="button"
-                                    className="btn-icon-subtle"
-                                    style={{ padding: '3px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer' }}
-                                    onClick={(e) => {
-                                      e.stopPropagation()
-                                      handlePrintReceipt(rec)
-                                    }}
-                                    title="Print Consultation Slip"
-                                  >
-                                    <Printer size={12} color="#0d9488" />
-                                  </button>
+                                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                                    <button
+                                      type="button"
+                                      className="btn-icon-subtle"
+                                      style={{ padding: '4px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', borderRadius: '5px' }}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        handlePrintReceipt(rec)
+                                      }}
+                                      title="Print Consultation Slip"
+                                    >
+                                      <Printer size={12} color="#0d9488" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn-icon-subtle"
+                                      style={{ padding: '4px 6px', border: '1px solid #fecaca', background: '#fef2f2', cursor: 'pointer', borderRadius: '5px' }}
+                                      onClick={(e) => {
+                                        e.stopPropagation()
+                                        setItemToDelete(rec)
+                                        setShowDeleteModal(true)
+                                      }}
+                                      title="Delete Record"
+                                    >
+                                      <Trash2 size={12} color="#dc2626" />
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             )
@@ -627,6 +704,18 @@ export default function ConsultancyFees() {
                       </tbody>
                     </table>
                   </div>
+
+                  <Pagination
+                    currentPage={safeRegisterPage}
+                    totalItems={filteredRecords.length}
+                    pageSize={pageSize}
+                    pageSizeOptions={[25, 50, 100]}
+                    onPageChange={setCurrentPage}
+                    onPageSizeChange={(sz) => {
+                      setPageSize(sz)
+                      setCurrentPage(1)
+                    }}
+                  />
                 </>
               ) : (
                 <>
@@ -647,7 +736,10 @@ export default function ConsultancyFees() {
                         type="text"
                         placeholder="Search client, phone, type, or address..."
                         value={queueSearch}
-                        onChange={(e) => setQueueSearch(e.target.value)}
+                        onChange={(e) => {
+                          setQueueSearch(e.target.value)
+                          setQueuePage(1)
+                        }}
                         className="form-input"
                         style={{ height: '34px', paddingRight: queueSearch ? '26px' : '10px', fontSize: '12.5px' }}
                       />
@@ -655,7 +747,10 @@ export default function ConsultancyFees() {
                         <button
                           type="button"
                           className="clear-search-btn"
-                          onClick={() => setQueueSearch('')}
+                          onClick={() => {
+                            setQueueSearch('')
+                            setQueuePage(1)
+                          }}
                           style={{ position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)' }}
                         >
                           ×
@@ -665,7 +760,10 @@ export default function ConsultancyFees() {
 
                     <select
                       value={queueStatusFilter}
-                      onChange={(e) => setQueueStatusFilter(e.target.value)}
+                      onChange={(e) => {
+                        setQueueStatusFilter(e.target.value)
+                        setQueuePage(1)
+                      }}
                       className="form-input form-select"
                       style={{ height: '34px', width: '142px', padding: '0 26px 0 10px', fontSize: '12.5px', fontWeight: '600', flexShrink: 0 }}
                       title="Filter by Status"
@@ -679,7 +777,10 @@ export default function ConsultancyFees() {
                     <input
                       type="date"
                       value={queueDateFilter}
-                      onChange={(e) => setQueueDateFilter(e.target.value)}
+                      onChange={(e) => {
+                        setQueueDateFilter(e.target.value)
+                        setQueuePage(1)
+                      }}
                       className="form-input"
                       style={{ height: '34px', width: '138px', padding: '0 8px', fontSize: '12.5px', flexShrink: 0 }}
                       title="Filter by Date"
@@ -696,7 +797,10 @@ export default function ConsultancyFees() {
                     >
                       <button
                         type="button"
-                        onClick={() => setQueueDateFilter(todayStr)}
+                        onClick={() => {
+                          setQueueDateFilter(todayStr)
+                          setQueuePage(1)
+                        }}
                         style={{
                           height: '32px', padding: '0 10px', fontSize: '12px', fontWeight: '600',
                           cursor: 'pointer', border: 'none', borderRight: '1px solid #cbd5e1',
@@ -708,7 +812,10 @@ export default function ConsultancyFees() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => setQueueDateFilter('')}
+                        onClick={() => {
+                          setQueueDateFilter('')
+                          setQueuePage(1)
+                        }}
                         style={{
                           height: '32px', padding: '0 10px', fontSize: '12px', fontWeight: '600',
                           cursor: 'pointer', border: 'none',
@@ -727,6 +834,7 @@ export default function ConsultancyFees() {
                           setQueueDateFilter('')
                           setQueueStatusFilter('All')
                           setQueueSearch('')
+                          setQueuePage(1)
                         }}
                         style={{
                           height: '34px', padding: '0 10px', fontSize: '12px', fontWeight: '600',
@@ -743,24 +851,27 @@ export default function ConsultancyFees() {
                     <table className="mgmt-table">
                       <thead>
                         <tr>
-                          <th style={{ width: '55px', textAlign: 'center' }}>SL</th>
-                          <th style={{ width: '115px' }}>DATE &amp; SLOT</th>
+                          <th style={{ width: '50px', textAlign: 'center' }}>SL</th>
+                          <th style={{ width: '110px' }}>DATE &amp; SLOT</th>
                           <th>CLIENT DETAILS</th>
-                          <th style={{ width: '100px' }}>TYPE</th>
-                          <th style={{ width: '118px' }}>STATUS</th>
+                          <th style={{ width: '115px' }}>PHONE NO.</th>
+                          <th style={{ width: '85px', textAlign: 'right' }}>FEES (₹)</th>
+                          <th style={{ width: '98px' }}>TYPE</th>
+                          <th style={{ width: '114px' }}>STATUS</th>
                           <th style={{ width: '92px', textAlign: 'center' }}>ACTION</th>
                         </tr>
                       </thead>
                       <tbody>
-                        {filteredQueue.length === 0 ? (
+                        {paginatedQueue.length === 0 ? (
                           <tr>
-                            <td colSpan={6} className="empty-table-cell">
+                            <td colSpan={8} className="empty-table-cell">
                               <AlertCircle size={18} className="empty-ic" />
                               <span>No chamber waiting list records found for this date/filter.</span>
                             </td>
                           </tr>
                         ) : (
-                          filteredQueue.map((item, idx) => {
+                          paginatedQueue.map((item, idx) => {
+                            const slNo = (safeQueuePage - 1) * queuePageSize + idx + 1
                             const statusColors =
                               item.status === 'Completed'
                                 ? { bg: '#dcfce7', color: '#166534', border: '#86efac' }
@@ -770,9 +881,10 @@ export default function ConsultancyFees() {
                             const isEmergency = item.consultancyType === 'Emergency'
                             const phoneText = item.phone || item.phoneNo || item.mobile || '—'
                             const addrText = item.address || item.purpose || '—'
+                            const feeAmt = Number(item.consultancyFee ?? item.fee ?? 0) || 0
                             return (
                               <tr key={item.id}>
-                                <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{idx + 1}</td>
+                                <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b' }}>{slNo}</td>
                                 <td>
                                   <div className="cell-date" style={{ fontWeight: '700', color: '#0f172a' }}>
                                     {item.date || item.queueDate || '—'}
@@ -785,8 +897,16 @@ export default function ConsultancyFees() {
                                 <td>
                                   <strong className="primary-text" style={{ display: 'block' }}>{item.clientName || item.name}</strong>
                                   <div style={{ fontSize: '11.5px', color: '#475569', marginTop: '2px' }}>
-                                    📞 {phoneText} · {addrText}
+                                    {addrText}
                                   </div>
+                                </td>
+                                <td>
+                                  <span className="cell-phone">{phoneText}</span>
+                                </td>
+                                <td style={{ textAlign: 'right' }}>
+                                  <span style={{ color: feeAmt > 0 ? '#0d9488' : '#64748b', fontWeight: '800', fontSize: '13px' }}>
+                                    {feeAmt > 0 ? `₹${feeAmt.toLocaleString('en-IN')}` : '—'}
+                                  </span>
                                 </td>
                                 <td>
                                   <span style={{
@@ -827,6 +947,18 @@ export default function ConsultancyFees() {
                       </tbody>
                     </table>
                   </div>
+
+                  <Pagination
+                    currentPage={safeQueuePage}
+                    totalItems={filteredQueue.length}
+                    pageSize={queuePageSize}
+                    pageSizeOptions={[25, 50, 100]}
+                    onPageChange={setQueuePage}
+                    onPageSizeChange={(sz) => {
+                      setQueuePageSize(sz)
+                      setQueuePage(1)
+                    }}
+                  />
                 </>
               )}
             </div>
@@ -835,22 +967,54 @@ export default function ConsultancyFees() {
           {/* Delete Modal */}
           {showDeleteModal && itemToDelete && (
             <div className="mgmt-modal-overlay" onClick={() => setShowDeleteModal(false)}>
-              <div className="mgmt-modal-box" style={{ maxWidth: '420px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '12px' }}>
-                  <div style={{ width: '36px', height: '36px', borderRadius: '50%', background: '#fee2e2', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+              <div
+                className="mgmt-modal-box"
+                style={{
+                  maxWidth: '420px',
+                  width: '92%',
+                  padding: '22px 24px',
+                  borderRadius: '14px',
+                  background: '#ffffff',
+                  boxShadow: '0 20px 25px -5px rgba(15, 23, 42, 0.16), 0 8px 10px -6px rgba(15, 23, 42, 0.08)',
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '14px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#fee2e2', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
                     <Trash2 size={18} color="#dc2626" />
                   </div>
                   <div>
-                    <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: '#991b1b' }}>Delete Consultation Record?</h3>
+                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '700', color: '#991b1b' }}>Delete Consultation Record?</h3>
                     <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>Action cannot be undone.</p>
                   </div>
                 </div>
-                <p style={{ fontSize: '13px', color: '#334155', lineHeight: '1.5', margin: '10px 0 16px' }}>
-                  Are you sure you want to delete consultancy record <strong>{itemToDelete.id}</strong> ({itemToDelete.clientName} — ₹{Number(itemToDelete.amount).toLocaleString('en-IN')})?
+                <p style={{ fontSize: '13.5px', color: '#334155', lineHeight: '1.55', margin: '0 0 18px' }}>
+                  Are you sure you want to delete consultancy record <strong>{itemToDelete.id}</strong> ({itemToDelete.clientName} — ₹{Number(itemToDelete.amount || 0).toLocaleString('en-IN')})?
                 </p>
-                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
-                  <button className="btn-secondary" onClick={() => setShowDeleteModal(false)}>Cancel</button>
-                  <button className="btn-primary" style={{ background: '#dc2626', borderColor: '#b91c1c' }} onClick={confirmDelete}>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ height: '36px', padding: '0 16px', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}
+                    onClick={() => setShowDeleteModal(false)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{
+                      height: '36px',
+                      padding: '0 16px',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                      background: '#dc2626',
+                      borderColor: '#b91c1c',
+                      color: '#ffffff',
+                    }}
+                    onClick={confirmDelete}
+                  >
                     Confirm Delete
                   </button>
                 </div>
@@ -860,50 +1024,170 @@ export default function ConsultancyFees() {
 
           {/* Printable Receipt */}
           {receiptToPrint && (
-            <div className="printable-docket">
-              <div className="print-header">
-                <div className="print-chambers">
-                  <h2>{OFFICE.name}</h2>
-                  <p className="print-address">{OFFICE.address}</p>
-                  <p className="print-title">LEGAL CONSULTATION &amp; ADVICE FEE RECEIPT</p>
+            <div className="printable-docket" style={{ fontFamily: "'Inter', 'Segoe UI', Arial, sans-serif", color: '#000000' }}>
+              <style>{`
+                @media print {
+                  @page {
+                    size: A4 portrait;
+                    margin: 0;
+                  }
+                  .printable-docket {
+                    display: flex !important;
+                    flex-direction: column !important;
+                    justify-content: space-between !important;
+                    min-height: 286mm !important;
+                    box-sizing: border-box !important;
+                    padding: 14mm 15mm !important;
+                    font-family: 'Inter', 'Segoe UI', Arial, sans-serif !important;
+                    color: #000000 !important;
+                  }
+                  .printable-docket,
+                  .printable-docket * {
+                    -webkit-print-color-adjust: exact !important;
+                    print-color-adjust: exact !important;
+                  }
+                }
+              `}</style>
+
+              <div>
+                {/* Advocate Details Header (Matching Date-Wise Case List) */}
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', paddingBottom: '10px' }}>
+                  <div
+                    style={{
+                      width: '54px',
+                      height: '54px',
+                      borderRadius: '50%',
+                      backgroundColor: '#000000',
+                      color: '#ffffff',
+                      border: '2px solid #000000',
+                      boxShadow: 'inset 0 0 0 2px #ffffff',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Scale size={19} strokeWidth={2.2} color="#ffffff" />
+                    <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+                  </div>
+
+                  <div style={{ textAlign: 'center', flex: 1 }}>
+                    <div style={{ fontSize: '23px', fontWeight: '900', color: '#000000', letterSpacing: '1.2px', lineHeight: 1.25, textDecoration: 'underline', textUnderlineOffset: '4px' }}>
+                      {OFFICE.name}
+                    </div>
+                    <div style={{ fontSize: '11px', fontWeight: '800', color: '#000000', marginTop: '6px', letterSpacing: '0.35px', lineHeight: 1.35 }}>
+                      ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION · CONTAI :: PURBA MEDINIPUR
+                    </div>
+                    <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#000000', marginTop: '4px', letterSpacing: '0.35px', lineHeight: 1.3 }}>
+                      PHONE NO: {OFFICE.phone}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      width: '54px',
+                      height: '54px',
+                      borderRadius: '50%',
+                      backgroundColor: '#000000',
+                      color: '#ffffff',
+                      border: '2px solid #000000',
+                      boxShadow: 'inset 0 0 0 2px #ffffff',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    <Scale size={19} strokeWidth={2.2} color="#ffffff" />
+                    <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+                  </div>
                 </div>
-                <div className="print-meta">
-                  <div><b>Receipt No:</b> {receiptToPrint.id}</div>
-                  <div><b>Date:</b> {receiptToPrint.consultationDate}</div>
+
+                <div style={{ textAlign: 'center', fontSize: '12px', fontWeight: '800', letterSpacing: '0.8px', color: '#000000', margin: '4px 0 10px' }}>
+                  LEGAL CONSULTATION &amp; ADVICE FEE RECEIPT
+                </div>
+
+                {/* Receipt No (Left Corner) & Consultancy Date (Right Corner) */}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    borderTop: '2px solid #000000',
+                    borderBottom: '1.5px solid #000000',
+                    padding: '7px 4px',
+                    marginBottom: '18px',
+                    fontSize: '12.5px',
+                    color: '#000000',
+                  }}
+                >
+                  <div>
+                    <strong>Receipt No:</strong> {receiptToPrint.receiptNo || `REC-${receiptToPrint.id}`}
+                  </div>
+                  <div>
+                    <strong>Consultancy Date:</strong> {receiptToPrint.consultationDate || '—'}
+                  </div>
+                </div>
+
+                {/* Stacked Cards: Client Details on top, Payment Details below (Black & White Borders) */}
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                  {/* Card 1: Client Details */}
+                  <div style={{ border: '1.25px solid #222222', borderRadius: '6px', overflow: 'hidden', background: '#ffffff' }}>
+                    <div style={{ background: '#f5f5f5', borderBottom: '1px solid #bdbdbd', padding: '7px 14px', fontSize: '11px', fontWeight: '800', letterSpacing: '0.6px', color: '#000000' }}>
+                      CLIENT DETAILS
+                    </div>
+                    <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '12.5px', color: '#000000' }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <span style={{ width: '130px', flexShrink: 0, fontWeight: '700', color: '#333333' }}>Client Name:</span>
+                        <strong style={{ flex: 1, color: '#000000' }}>{receiptToPrint.clientName}</strong>
+                      </div>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <span style={{ width: '130px', flexShrink: 0, fontWeight: '700', color: '#333333' }}>Contact Phone:</span>
+                        <span style={{ flex: 1, color: '#000000' }}>{receiptToPrint.phone || '—'}</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <span style={{ width: '130px', flexShrink: 0, fontWeight: '700', color: '#333333' }}>Nature / Matter:</span>
+                        <span style={{ flex: 1, lineHeight: 1.45, color: '#000000' }}>{receiptToPrint.remarks || 'Legal consultation and documentation scrutiny'}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Card 2: Payment Summary (Below Client Details, Black & White Borders, Bold Red Amount) */}
+                  <div style={{ border: '1.25px solid #222222', borderRadius: '6px', overflow: 'hidden', background: '#ffffff' }}>
+                    <div style={{ background: '#f5f5f5', borderBottom: '1px solid #bdbdbd', padding: '7px 14px', fontSize: '11px', fontWeight: '800', letterSpacing: '0.6px', color: '#000000' }}>
+                      PAYMENT SUMMARY
+                    </div>
+                    <div style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '9px', fontSize: '12.5px', color: '#000000' }}>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <span style={{ width: '130px', flexShrink: 0, fontWeight: '700', color: '#333333' }}>Payment Status:</span>
+                        <strong style={{ flex: 1, color: '#000000' }}>PAID</strong>
+                      </div>
+                      <div style={{ display: 'flex', gap: '10px' }}>
+                        <span style={{ width: '130px', flexShrink: 0, fontWeight: '700', color: '#333333' }}>Payment Mode:</span>
+                        <span style={{ flex: 1, fontWeight: '600', color: '#000000' }}>{receiptToPrint.paymentMode || 'Cash'}</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: '10px', borderTop: '1px dashed #999999', paddingTop: '9px', marginTop: '2px', alignItems: 'center' }}>
+                        <span style={{ width: '130px', flexShrink: 0, fontWeight: '800', color: '#000000' }}>Fee Paid:</span>
+                        <strong style={{ flex: 1, fontSize: '16px', fontWeight: '900', color: '#dc2626', letterSpacing: '0.2px' }}>
+                          ₹{Number(receiptToPrint.amount || 0).toLocaleString('en-IN')}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
                 </div>
               </div>
 
-              <div className="print-divider" />
-
-              <table className="print-table">
-                <tbody>
-                  <tr>
-                    <th>Client Name:</th>
-                    <td><strong>{receiptToPrint.clientName}</strong></td>
-                    <th>Contact Phone:</th>
-                    <td>{receiptToPrint.phone}</td>
-                  </tr>
-                  <tr>
-                    <th>Consultation Nature:</th>
-                    <td colSpan={3}>{receiptToPrint.remarks || 'Legal consultation and documentation scrutiny'}</td>
-                  </tr>
-                  <tr>
-                    <th>Fee Amount Received:</th>
-                    <td><strong style={{ fontSize: '15px' }}>₹{Number(receiptToPrint.amount).toLocaleString('en-IN')}</strong></td>
-                    <th>Payment Mode:</th>
-                    <td>{receiptToPrint.paymentMode}</td>
-                  </tr>
-                </tbody>
-              </table>
-
-              <div className="print-signatures">
+              {/* Bottom of Page: Client Acknowledgement & Advocate Signature */}
+              <div className="print-signatures" style={{ marginTop: 'auto', paddingTop: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                 <div className="print-sig-box">
-                  <div className="sig-line" />
-                  <span>Client Acknowledgement</span>
+                  <div className="sig-line" style={{ borderTopColor: '#000000' }} />
+                  <span style={{ color: '#000000' }}>Client Acknowledgement</span>
                 </div>
                 <div className="print-sig-box right">
-                  <div className="sig-line" />
-                  <span>Advocate Signature &amp; Stamp</span>
+                  <div className="sig-line" style={{ borderTopColor: '#000000' }} />
+                  <span style={{ color: '#000000' }}>Advocate Signature &amp; Stamp</span>
                 </div>
               </div>
             </div>

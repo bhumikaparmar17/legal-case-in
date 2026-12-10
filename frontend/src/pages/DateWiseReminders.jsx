@@ -1,14 +1,15 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   BellRing, Calendar, Phone, Plus, Trash2, Edit3, Save, Printer,
   Download, ArrowLeft, ChevronRight, Search, CheckCircle2, AlertCircle,
   MessageSquare, User, LayoutGrid, List
 } from 'lucide-react'
+import Pagination from '../components/Pagination.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getReminders, saveReminder, updateReminder, deleteReminder,
-  getClients, onStorageUpdate
+  getClients, getCases, onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -17,6 +18,9 @@ export default function DateWiseReminders() {
   const navigate = useNavigate()
   const [reminders, setReminders] = useState(() => getReminders())
   const [clients, setClients] = useState(() => getClients())
+  const [cases, setCases] = useState(() => getCases())
+  const [clientSearch, setClientSearch] = useState('')
+  const [showClientDropdown, setShowClientDropdown] = useState(false)
   const [selectedDate, setSelectedDate] = useState(() => {
     const r = getReminders()
     return r.length > 0 ? (r[0].date || r[0].nextDate || r[0].hearingDate || '') : new Date().toISOString().split('T')[0]
@@ -26,15 +30,19 @@ export default function DateWiseReminders() {
   const [showAddModal, setShowAddModal] = useState(false)
   const [editingReminder, setEditingReminder] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
-  const [viewMode, setViewMode] = useState('pdf') // 'pdf' | 'table'
+  const [viewMode, setViewMode] = useState('table') // 'pdf' | 'table'
+  const deferredSearch = useDeferredValue(search)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(25)
 
   // New / Edit Reminder Form State
   const initialForm = {
     clientName: '',
     phone: '',
+    caseNo: '',
+    courtName: '',
     date: new Date().toISOString().split('T')[0],
     reasons: '',
-    courtName: '',
   }
   const [formData, setFormData] = useState(initialForm)
 
@@ -48,9 +56,14 @@ export default function DateWiseReminders() {
       if (Array.isArray(data)) setClients(data)
     }).catch(() => {})
 
+    api.getCases().then((data) => {
+      if (Array.isArray(data)) setCases(data)
+    }).catch(() => {})
+
     return onStorageUpdate(() => {
       setReminders(getReminders())
       setClients(getClients())
+      setCases(getCases())
     })
   }, [])
 
@@ -63,32 +76,114 @@ export default function DateWiseReminders() {
 
   const showToast = (type, message) => setToast({ type, message })
 
-  // Handle client select autofill in modal
-  const handleClientSelect = (clientId) => {
-    const c = clients.find((x) => x.id === clientId)
-    if (c) {
-      setFormData((prev) => ({
-        ...prev,
-        clientName: c.name,
-        phone: c.phone || '',
-      }))
-    }
+  // Searchable client/case autofill suggestions (by Client Name, ID, or Case No.)
+  const clientSearchMatches = (() => {
+    const q = clientSearch.trim().toLowerCase()
+    if (!q) return []
+    const results = []
+    const seen = new Set()
+
+    // 1. Match by Case No. / Case Client
+    cases.forEach((cs) => {
+      const caseNo = String(cs.caseNo || '').trim()
+      const cName = String(cs.clientName || '').trim()
+      const cId = String(cs.clientId || '').trim()
+      const cPhone = String(cs.phone || cs.clientPhone || '').trim()
+      if (
+        caseNo.toLowerCase().includes(q) ||
+        cName.toLowerCase().includes(q) ||
+        cId.toLowerCase().includes(q) ||
+        cPhone.toLowerCase().includes(q)
+      ) {
+        const matchedClient = clients.find((c) => String(c.id) === cId)
+        const key = `${cId}-${caseNo}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          results.push({
+            key,
+            clientId: cId,
+            clientName: cName || matchedClient?.name || '',
+            phone: cPhone || matchedClient?.phone || '',
+            caseNo,
+            courtName: cs.courtName || cs.nextCourt || '',
+          })
+        }
+      }
+    })
+
+    // 2. Match directly from Clients list (by Name, ID, or Phone)
+    clients.forEach((c) => {
+      const cId = String(c.id || '').trim()
+      const cName = String(c.name || '').trim()
+      const cPhone = String(c.phone || '').trim()
+      if (
+        cName.toLowerCase().includes(q) ||
+        cId.toLowerCase().includes(q) ||
+        cPhone.toLowerCase().includes(q)
+      ) {
+        const linkedCase = cases.find((cs) => String(cs.clientId || '') === cId)
+        const caseNo = linkedCase ? String(linkedCase.caseNo || '').trim() : ''
+        const key = `${cId}-${caseNo}`
+        if (!seen.has(key)) {
+          seen.add(key)
+          results.push({
+            key,
+            clientId: cId,
+            clientName: cName,
+            phone: cPhone,
+            caseNo,
+            courtName: linkedCase?.courtName || linkedCase?.nextCourt || '',
+          })
+        }
+      }
+    })
+
+    return results.slice(0, 12)
+  })()
+
+  const handleSelectSearchSuggestion = (item) => {
+    setFormData((prev) => ({
+      ...prev,
+      clientName: item.clientName || '',
+      phone: item.phone || '',
+      caseNo: item.caseNo || '',
+      courtName: item.courtName || prev.courtName || '',
+    }))
+    setClientSearch(item.caseNo ? `${item.clientName} (${item.caseNo})` : item.clientName)
+    setShowClientDropdown(false)
+  }
+
+  const handleClearSearchSuggestion = () => {
+    setClientSearch('')
+    setShowClientDropdown(false)
+    setFormData((prev) => ({
+      ...prev,
+      clientName: '',
+      phone: '',
+      caseNo: '',
+      courtName: '',
+    }))
   }
 
   const handleOpenAddModal = () => {
     setEditingReminder(null)
+    setClientSearch('')
+    setShowClientDropdown(false)
     setFormData({ ...initialForm, date: selectedDate || new Date().toISOString().split('T')[0] })
     setShowAddModal(true)
   }
 
   const handleOpenEditModal = (rem) => {
     setEditingReminder(rem)
+    setClientSearch('')
+    setShowClientDropdown(false)
     setFormData({
       clientName: rem.clientName || '',
       phone: rem.phone || '',
-      date: rem.date || '',
-      reasons: rem.reasons || '',
-      courtName: rem.courtName || '',
+      caseNo: rem.caseNo || '',
+      courtName: rem.courtName || rem.courtNo || '',
+      date: rem.date || rem.nextDate || rem.hearingDate || '',
+      reasons: rem.reasons || rem.for || rem.stage || '',
     })
     setShowAddModal(true)
   }
@@ -126,21 +221,31 @@ export default function DateWiseReminders() {
     }
   }
 
-  // Filter reminders by selectedDate and search
-  const filteredReminders = reminders.filter((r) => {
-    const rDate = r.date || r.nextDate || r.hearingDate || ''
-    const matchesDate = !selectedDate || rDate === selectedDate
-    const q = search.toLowerCase()
-    const rReasons = r.reasons || r.for || r.stage || ''
-    const matchesSearch =
-      !search ||
-      (r.clientName && r.clientName.toLowerCase().includes(q)) ||
-      (r.phone && r.phone.includes(q)) ||
-      (rReasons && rReasons.toLowerCase().includes(q)) ||
-      (r.courtName && r.courtName.toLowerCase().includes(q))
+  // Filter reminders by selectedDate and search (memoized)
+  const filteredReminders = useMemo(() => {
+    const q = deferredSearch.toLowerCase()
+    return reminders.filter((r) => {
+      const rDate = r.date || r.nextDate || r.hearingDate || ''
+      const matchesDate = !selectedDate || rDate === selectedDate
+      const rReasons = r.reasons || r.for || r.stage || ''
+      const matchesSearch =
+        !q ||
+        (r.clientName && r.clientName.toLowerCase().includes(q)) ||
+        (r.phone && r.phone.includes(q)) ||
+        (r.caseNo && r.caseNo.toLowerCase().includes(q)) ||
+        (rReasons && rReasons.toLowerCase().includes(q)) ||
+        (r.courtName && r.courtName.toLowerCase().includes(q))
 
-    return matchesDate && matchesSearch
-  })
+      return matchesDate && matchesSearch
+    })
+  }, [reminders, selectedDate, deferredSearch])
+
+  const totalPages = Math.max(1, Math.ceil(filteredReminders.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedReminders = useMemo(
+    () => filteredReminders.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredReminders, safePage, pageSize]
+  )
 
   // WhatsApp click-to-chat
   const handleSendWhatsApp = (rem) => {
@@ -283,7 +388,7 @@ export default function DateWiseReminders() {
                 </div>
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                  {filteredReminders.map((rem, idx) => (
+                  {paginatedReminders.map((rem, idx) => (
                     <div
                       key={rem.id}
                       style={{
@@ -299,7 +404,7 @@ export default function DateWiseReminders() {
                     >
                       {/* 1. Client Name : */}
                       <div>
-                        <strong>{idx + 1}. Client Name :</strong>{' '}
+                        <strong>{(safePage - 1) * pageSize + idx + 1}. Client Name :</strong>{' '}
                         <span style={{ fontWeight: '700', color: '#0f172a' }}>{rem.clientName}</span>
                       </div>
 
@@ -347,6 +452,17 @@ export default function DateWiseReminders() {
                       </div>
                     </div>
                   ))}
+                  <Pagination
+                    currentPage={safePage}
+                    totalItems={filteredReminders.length}
+                    pageSize={pageSize}
+                    pageSizeOptions={[25, 50, 100]}
+                    onPageChange={setCurrentPage}
+                    onPageSizeChange={(sz) => {
+                      setPageSize(sz)
+                      setCurrentPage(1)
+                    }}
+                  />
                 </div>
               )}
             </div>
@@ -384,9 +500,9 @@ export default function DateWiseReminders() {
                         </td>
                       </tr>
                     ) : (
-                      filteredReminders.map((rem, idx) => (
+                      paginatedReminders.map((rem, idx) => (
                         <tr key={rem.id}>
-                          <td><b>{idx + 1}</b></td>
+                          <td><b>{(safePage - 1) * pageSize + idx + 1}</b></td>
                           <td><span className="cell-date">{rem.date || rem.nextDate || rem.hearingDate || '—'}</span></td>
                           <td><strong className="primary-text">{rem.clientName}</strong></td>
                           <td><span className="cell-phone">{rem.phone || '—'}</span></td>
@@ -428,6 +544,17 @@ export default function DateWiseReminders() {
                   </tbody>
                 </table>
               </div>
+              <Pagination
+                currentPage={safePage}
+                totalItems={filteredReminders.length}
+                pageSize={pageSize}
+                pageSizeOptions={[25, 50, 100]}
+                onPageChange={setCurrentPage}
+                onPageSizeChange={(sz) => {
+                  setPageSize(sz)
+                  setCurrentPage(1)
+                }}
+              />
             </div>
           )}
 
@@ -464,17 +591,113 @@ export default function DateWiseReminders() {
                 </div>
 
                 <form onSubmit={handleSaveReminder}>
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
-                    <label className="field-lbl">Autofill from Registered Client (Optional)</label>
-                    <select
-                      className="form-input form-select"
-                      onChange={(e) => handleClientSelect(e.target.value)}
-                    >
-                      <option value="">-- Choose Existing Client --</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.phone})</option>
-                      ))}
-                    </select>
+                  <div className="form-field" style={{ marginBottom: '12px', position: 'relative' }}>
+                    <label className="field-lbl">Search Client (Name, ID, or Case No.)</label>
+                    <div style={{ position: 'relative' }}>
+                      <Search
+                        size={14}
+                        style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8', pointerEvents: 'none' }}
+                      />
+                      <input
+                        type="text"
+                        className="form-input"
+                        style={{ paddingLeft: '32px', paddingRight: clientSearch ? '30px' : '10px' }}
+                        value={clientSearch}
+                        onChange={(e) => {
+                          setClientSearch(e.target.value)
+                          setShowClientDropdown(true)
+                        }}
+                        onFocus={() => {
+                          if (clientSearch.trim()) setShowClientDropdown(true)
+                        }}
+                        placeholder="Type client name, ID, or case no. to search..."
+                      />
+                      {clientSearch && (
+                        <button
+                          type="button"
+                          onClick={handleClearSearchSuggestion}
+                          title="Clear selected client"
+                          style={{
+                            position: 'absolute',
+                            right: '8px',
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            border: 'none',
+                            background: '#e2e8f0',
+                            color: '#334155',
+                            width: '18px',
+                            height: '18px',
+                            borderRadius: '50%',
+                            fontSize: '12px',
+                            lineHeight: 1,
+                            cursor: 'pointer',
+                            display: 'grid',
+                            placeItems: 'center',
+                          }}
+                        >
+                          ×
+                        </button>
+                      )}
+                    </div>
+
+                    {showClientDropdown && clientSearch.trim() && (
+                      <div
+                        style={{
+                          position: 'absolute',
+                          top: '100%',
+                          left: 0,
+                          right: 0,
+                          zIndex: 50,
+                          background: '#ffffff',
+                          border: '1px solid #cbd5e1',
+                          borderRadius: '8px',
+                          marginTop: '4px',
+                          maxHeight: '210px',
+                          overflowY: 'auto',
+                          boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)',
+                        }}
+                      >
+                        {clientSearchMatches.length === 0 ? (
+                          <div style={{ padding: '10px 12px', fontSize: '12px', color: '#64748b' }}>
+                            No matching client or case found.
+                          </div>
+                        ) : (
+                          clientSearchMatches.map((item) => (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => handleSelectSearchSuggestion(item)}
+                              style={{
+                                width: '100%',
+                                textAlign: 'left',
+                                padding: '8px 12px',
+                                border: 'none',
+                                borderBottom: '1px solid #f1f5f9',
+                                background: '#ffffff',
+                                cursor: 'pointer',
+                                display: 'flex',
+                                flexDirection: 'column',
+                                gap: '2px',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                                <strong style={{ fontSize: '12.5px', color: '#0f172a' }}>{item.clientName}</strong>
+                                {item.clientId && (
+                                  <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#2563eb', background: '#eff6ff', padding: '1px 6px', borderRadius: '4px' }}>
+                                    ID: {item.clientId}
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ fontSize: '11.5px', color: '#475569' }}>
+                                {item.phone || 'No Phone'}
+                                {item.caseNo ? ` · Case: ${item.caseNo}` : ''}
+                                {item.courtName ? ` · Court: ${item.courtName}` : ''}
+                              </div>
+                            </button>
+                          ))
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   <div className="form-field" style={{ marginBottom: '10px' }}>
@@ -508,6 +731,29 @@ export default function DateWiseReminders() {
                         value={formData.date}
                         onChange={(e) => setFormData((p) => ({ ...p, date: e.target.value }))}
                         required
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-row-2" style={{ marginBottom: '10px' }}>
+                    <div className="form-field">
+                      <label className="field-lbl">Case No.</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={formData.caseNo}
+                        onChange={(e) => setFormData((p) => ({ ...p, caseNo: e.target.value }))}
+                        placeholder="e.g. MATSUIT-599/24"
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-lbl">Court No.</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={formData.courtName}
+                        onChange={(e) => setFormData((p) => ({ ...p, courtName: e.target.value }))}
+                        placeholder="e.g. ACJM, ADJ-1, Court No. 2"
                       />
                     </div>
                   </div>

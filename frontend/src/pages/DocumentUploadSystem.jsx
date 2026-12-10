@@ -6,6 +6,7 @@ import {
   Filter, FileCheck, HardDrive, ShieldCheck, Plus, X
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
+import SearchableSelect from '../components/SearchableSelect.jsx'
 import {
   getClients, getCases, getDocuments, saveDocument,
   getDocumentById, deleteDocument, onStorageUpdate
@@ -305,33 +306,35 @@ export default function DocumentUploadSystem() {
                     2. Select / Enter Associated {uploadForm.entityType === 'case' ? 'Case ID' : uploadForm.entityType === 'client' ? 'Client ID' : 'ID Number'} <span className="req">*</span>
                   </label>
                   {uploadForm.entityType === 'case' ? (
-                    <select
-                      className={`form-input form-select ${formErrors.associatedId ? 'input-err' : ''}`}
-                      style={{ width: '100%', maxWidth: '100%', minWidth: 0, height: '34px' }}
-                      value={uploadForm.associatedId}
-                      onChange={handleEntitySelect}
-                    >
-                      <option value="">-- Choose Registered Case --</option>
-                      {cases.map((cs) => (
-                        <option key={cs.id} value={cs.id}>
-                          {cs.id} — {cs.caseNumber} ({cs.clientName})
-                        </option>
-                      ))}
-                    </select>
+                    <SearchableSelect
+                      items={cases}
+                      valueLabel={(() => {
+                        const cs = cases.find((x) => x.id === uploadForm.associatedId)
+                        return cs ? `${cs.id} — ${cs.caseNumber || cs.caseNo || ''}` : ''
+                      })()}
+                      getLabel={(cs) => `${cs.id} — ${cs.caseNumber || cs.caseNo || ''}`}
+                      getSubLabel={(cs) => cs.clientName || ''}
+                      getBadge={(cs) => cs.id}
+                      hasError={Boolean(formErrors.associatedId)}
+                      onSelect={(cs) => handleEntitySelect({ target: { value: cs.id } })}
+                      onClear={() => handleEntitySelect({ target: { value: '' } })}
+                      placeholder="Search case by ID, case no., or client..."
+                    />
                   ) : uploadForm.entityType === 'client' ? (
-                    <select
-                      className={`form-input form-select ${formErrors.associatedId ? 'input-err' : ''}`}
-                      style={{ width: '100%', maxWidth: '100%', minWidth: 0, height: '34px' }}
-                      value={uploadForm.associatedId}
-                      onChange={handleEntitySelect}
-                    >
-                      <option value="">-- Choose Registered Client --</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.id} — {c.name} ({c.phone})
-                        </option>
-                      ))}
-                    </select>
+                    <SearchableSelect
+                      items={clients}
+                      valueLabel={(() => {
+                        const c = clients.find((x) => x.id === uploadForm.associatedId)
+                        return c ? `${c.id} — ${c.name}` : ''
+                      })()}
+                      getLabel={(c) => `${c.id} — ${c.name}`}
+                      getSubLabel={(c) => c.phone || ''}
+                      getBadge={(c) => c.id}
+                      hasError={Boolean(formErrors.associatedId)}
+                      onSelect={(c) => handleEntitySelect({ target: { value: c.id } })}
+                      onClear={() => handleEntitySelect({ target: { value: '' } })}
+                      placeholder="Search client by ID, name, or phone..."
+                    />
                   ) : (
                     <input
                       type="text"

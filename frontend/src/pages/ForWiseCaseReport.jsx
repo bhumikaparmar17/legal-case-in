@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useMemo, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   Layers, Search, Printer, Download, ArrowLeft, ChevronRight,
   Gavel, Calendar, Building2, User, Hash, AlertCircle
 } from 'lucide-react'
+import Pagination from '../components/Pagination.jsx'
 import { OFFICE } from '../data/menu.js'
 import { getCases, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
@@ -14,6 +15,9 @@ export default function ForWiseCaseReport() {
   const [cases, setCases] = useState(() => getCases())
   const [selectedPurpose, setSelectedPurpose] = useState('All')
   const [search, setSearch] = useState('')
+  const deferredSearch = useDeferredValue(search)
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(50)
 
   useEffect(() => {
     api.getCases().then((data) => {
@@ -24,28 +28,39 @@ export default function ForWiseCaseReport() {
     })
   }, [])
 
-  // Extract distinct purposes
-  const purposes = ['All', ...Array.from(new Set(cases.map((c) => c.purpose).filter(Boolean)))]
+  // Extract distinct purposes & grouped counts (memoized)
+  const { purposes, purposeCounts } = useMemo(() => {
+    const counts = {}
+    const set = new Set()
+    cases.forEach((c) => {
+      if (c.purpose) set.add(c.purpose)
+      const p = c.purpose || 'Other'
+      counts[p] = (counts[p] || 0) + 1
+    })
+    return { purposes: ['All', ...Array.from(set)], purposeCounts: counts }
+  }, [cases])
 
-  // Filter
-  const filteredCases = cases.filter((cs) => {
-    const matchesPurpose = selectedPurpose === 'All' || cs.purpose === selectedPurpose
-    const q = search.toLowerCase()
-    const matchesSearch =
-      !search ||
-      (cs.clientName && cs.clientName.toLowerCase().includes(q)) ||
-      (cs.caseNumber && cs.caseNumber.toLowerCase().includes(q)) ||
-      (cs.courtName && cs.courtName.toLowerCase().includes(q)) ||
-      (cs.purpose && cs.purpose.toLowerCase().includes(q))
-    return matchesPurpose && matchesSearch
-  })
+  // Filter (memoized with deferred search so typing never lags)
+  const filteredCases = useMemo(() => {
+    const q = deferredSearch.toLowerCase()
+    return cases.filter((cs) => {
+      const matchesPurpose = selectedPurpose === 'All' || cs.purpose === selectedPurpose
+      const matchesSearch =
+        !q ||
+        (cs.clientName && cs.clientName.toLowerCase().includes(q)) ||
+        (cs.caseNumber && cs.caseNumber.toLowerCase().includes(q)) ||
+        (cs.courtName && cs.courtName.toLowerCase().includes(q)) ||
+        (cs.purpose && cs.purpose.toLowerCase().includes(q))
+      return matchesPurpose && matchesSearch
+    })
+  }, [cases, selectedPurpose, deferredSearch])
 
-  // Grouped counts for badges
-  const purposeCounts = {}
-  cases.forEach((c) => {
-    const p = c.purpose || 'Other'
-    purposeCounts[p] = (purposeCounts[p] || 0) + 1
-  })
+  const totalPages = Math.max(1, Math.ceil(filteredCases.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedCases = useMemo(
+    () => filteredCases.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredCases, safePage, pageSize]
+  )
 
   return (
     <>
@@ -160,7 +175,7 @@ export default function ForWiseCaseReport() {
                       </td>
                     </tr>
                   ) : (
-                    filteredCases.map((cs) => (
+                    paginatedCases.map((cs) => (
                       <tr key={cs.id}>
                         <td style={{ whiteSpace: 'nowrap' }}><span className="id-pill case-id">{cs.id}</span></td>
                         <td style={{ overflow: 'hidden' }} title={cs.caseDetails || cs.purpose || ''}>
@@ -209,6 +224,17 @@ export default function ForWiseCaseReport() {
                 </tbody>
               </table>
             </div>
+            <Pagination
+              currentPage={safePage}
+              totalItems={filteredCases.length}
+              pageSize={pageSize}
+              pageSizeOptions={[25, 50, 100]}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(sz) => {
+                setPageSize(sz)
+                setCurrentPage(1)
+              }}
+            />
           </div>
         </main>
       </>

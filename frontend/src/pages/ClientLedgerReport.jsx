@@ -5,6 +5,7 @@ import {
   RotateCcw, AlertCircle, User, Phone, CheckCircle2
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
+import SearchableSelect from '../components/SearchableSelect.jsx'
 import {
   getClients, getCases, getPayments, getBills, onStorageUpdate
 } from '../services/storageService.js'
@@ -341,33 +342,27 @@ export default function ClientLedgerReport() {
                 </div>
               </div>
 
-              {/* Quick Dropdown Selector (Full Width Constrained — Never Overflows) */}
+              {/* Quick Searchable Client Selector (Capped Results — Never Lags) */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', width: '100%', minWidth: 0 }}>
                 <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b', whiteSpace: 'nowrap', flexShrink: 0 }}>
                   Quick Select Client:
                 </span>
-                <select
-                  value={activeClient ? activeClient.id : ''}
-                  onChange={(e) => handleSelectClient(e.target.value)}
-                  className="form-input form-select"
-                  style={{
-                    flex: 1,
-                    width: '100%',
-                    maxWidth: '100%',
-                    minWidth: 0,
-                    height: '34px',
-                    padding: '0 28px 0 10px',
-                    fontSize: '12.5px',
-                    color: '#334155',
-                    cursor: 'pointer',
-                  }}
-                >
-                  {clients.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.id} — {c.name}
-                    </option>
-                  ))}
-                </select>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <SearchableSelect
+                    items={clients}
+                    valueLabel={activeClient ? `${activeClient.id} — ${activeClient.name}` : ''}
+                    getLabel={(c) => `${c.id} — ${c.name}`}
+                    getSubLabel={(c) => c.phone || ''}
+                    getBadge={(c) => c.id}
+                    onSelect={(c) => handleSelectClient(c.id)}
+                    onClear={() => {
+                      setClientIdInput('')
+                      setActiveClient(null)
+                      setSearchError('')
+                    }}
+                    placeholder="Search client by ID, name, or phone..."
+                  />
+                </div>
               </div>
             </form>
 

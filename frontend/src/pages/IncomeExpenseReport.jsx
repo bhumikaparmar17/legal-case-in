@@ -171,11 +171,16 @@ export default function IncomeExpenseReport() {
     }
 
     rows.push([])
-    if (showPreviousBalance) {
-      rows.push(['Opening Balance', openingBalance, '', 'Grand Total', grandTotal, ''])
-    }
     rows.push(["Today's Earning (Total Income)", totalIncome, '', 'Total Expense', totalExpense, ''])
-    rows.push(['Grand Total', grandTotal, '', 'Closing Balance', closingBalance, ''])
+    rows.push([
+      showPreviousBalance ? 'Opening Balance' : '',
+      showPreviousBalance ? openingBalance : '',
+      '',
+      'Closing Balance',
+      closingBalance,
+      '',
+    ])
+    rows.push(['Grand Total', grandTotal, '', 'Grand Total', grandTotal, ''])
 
     const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((r) => r.join(',')).join('\n')
     const encodedUri = encodeURI(csvContent)
@@ -425,7 +430,7 @@ export default function IncomeExpenseReport() {
                 <div style={{ flex: 1, minHeight: '60px', background: '#94a3b8' }} />
               </div>
 
-              {/* Bottom: Previous Balance Option + Opening Balance + Today's Earning + Grand Total */}
+              {/* Bottom: Previous Balance Option + Today's Earning + Opening Balance + Grand Total */}
               <div
                 style={{
                   padding: '12px 16px',
@@ -467,6 +472,27 @@ export default function IncomeExpenseReport() {
                 </label>
 
                 <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: '6px', marginLeft: 'auto' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
+                      Today&apos;s Earning:
+                    </span>
+                    <div
+                      style={{
+                        border: '1px solid #bbf7d0',
+                        borderRadius: '6px',
+                        padding: '4px 12px',
+                        fontSize: '13.5px',
+                        fontWeight: '800',
+                        background: '#f0fdf4',
+                        color: '#15803d',
+                        minWidth: '120px',
+                        textAlign: 'right',
+                      }}
+                    >
+                      ₹{totalIncome.toLocaleString('en-IN')}
+                    </div>
+                  </div>
+
                   {showPreviousBalance && (
                     <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                       <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
@@ -489,27 +515,6 @@ export default function IncomeExpenseReport() {
                       </div>
                     </div>
                   )}
-
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
-                      Today&apos;s Earning:
-                    </span>
-                    <div
-                      style={{
-                        border: '1px solid #bbf7d0',
-                        borderRadius: '6px',
-                        padding: '4px 12px',
-                        fontSize: '13.5px',
-                        fontWeight: '800',
-                        background: '#f0fdf4',
-                        color: '#15803d',
-                        minWidth: '120px',
-                        textAlign: 'right',
-                      }}
-                    >
-                      ₹{totalIncome.toLocaleString('en-IN')}
-                    </div>
-                  </div>
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1' }}>
                     <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a' }}>
@@ -612,7 +617,7 @@ export default function IncomeExpenseReport() {
                 <div style={{ flex: 1, minHeight: '60px', background: '#94a3b8' }} />
               </div>
 
-              {/* Bottom: Grand Total, Total Expense & Closing Balance */}
+              {/* Bottom: Total Expense, Closing Balance & Grand Total */}
               <div
                 style={{
                   padding: '12px 16px',
@@ -627,27 +632,6 @@ export default function IncomeExpenseReport() {
                   boxSizing: 'border-box',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
-                    Grand Total:
-                  </span>
-                  <div
-                    style={{
-                      border: '1px solid #cbd5e1',
-                      borderRadius: '6px',
-                      padding: '4px 12px',
-                      fontSize: '13.5px',
-                      fontWeight: '800',
-                      background: '#ffffff',
-                      color: grandTotal >= 0 ? '#0f172a' : '#dc2626',
-                      minWidth: '120px',
-                      textAlign: 'right',
-                    }}
-                  >
-                    ₹{grandTotal.toLocaleString('en-IN')}
-                  </div>
-                </div>
-
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
                   <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
                     Total Expense:
@@ -669,17 +653,17 @@ export default function IncomeExpenseReport() {
                   </div>
                 </div>
 
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1' }}>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#475569' }}>
                     Closing Balance:
                   </span>
                   <div
                     style={{
-                      border: `1.5px solid ${closingBalance >= 0 ? '#15803d' : '#dc2626'}`,
+                      border: `1px solid ${closingBalance >= 0 ? '#bbf7d0' : '#fecaca'}`,
                       borderRadius: '6px',
                       padding: '4px 12px',
-                      fontSize: '14px',
-                      fontWeight: '900',
+                      fontSize: '13.5px',
+                      fontWeight: '800',
                       background: closingBalance >= 0 ? '#f0fdf4' : '#fef2f2',
                       color: closingBalance >= 0 ? '#15803d' : '#dc2626',
                       minWidth: '120px',
@@ -687,6 +671,27 @@ export default function IncomeExpenseReport() {
                     }}
                   >
                     ₹{closingBalance.toLocaleString('en-IN')}
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', alignItems: 'center', gap: '10px', paddingTop: '4px', borderTop: '1px dashed #cbd5e1' }}>
+                  <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a' }}>
+                    Grand Total:
+                  </span>
+                  <div
+                    style={{
+                      border: '1.5px solid #0f172a',
+                      borderRadius: '6px',
+                      padding: '4px 12px',
+                      fontSize: '14px',
+                      fontWeight: '900',
+                      background: '#ffffff',
+                      color: grandTotal >= 0 ? '#0f172a' : '#dc2626',
+                      minWidth: '120px',
+                      textAlign: 'right',
+                    }}
+                  >
+                    ₹{grandTotal.toLocaleString('en-IN')}
                   </div>
                 </div>
               </div>

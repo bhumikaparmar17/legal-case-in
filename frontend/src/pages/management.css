@@ -808,7 +808,8 @@
   .mgmt-header,
   .mgmt-two-panel,
   .mgmt-toast,
-  .dash-foot {
+  .dash-foot,
+  .no-print {
     display: none !important;
   }
 

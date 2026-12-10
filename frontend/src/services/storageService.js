@@ -1185,7 +1185,7 @@ export function saveConsultancyFee(feeData) {
     }
   })
   const newId = `CF-${maxNum + 1}`
-  const receiptNo = `REC-${maxNum + 1}`
+  const receiptNo = `REC-CF-${maxNum + 1}`
 
   // IMPORTANT: NO CASE ID GENERATED
   const newEntry = {
@@ -1213,7 +1213,12 @@ export function saveConsultancyFee(feeData) {
       const current = getConsultancyFees()
       const idx = current.findIndex((f) => f.id === newId)
       if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id), dbId: res.dbId }
+        current[idx] = {
+          ...current[idx],
+          id: String(res.id),
+          receiptNo: res.receiptNo || `REC-${res.id}`,
+          dbId: res.dbId,
+        }
         writeStorage(CONSULTANCY_KEY, current)
       }
     }
@@ -1540,9 +1545,12 @@ export function saveWaitingListEntry(entryData) {
   })
   const newId = `WL-${maxNum + 1}`
 
+  const feeVal = Number(entryData.consultancyFee ?? entryData.fee ?? 0) || 0
   const newEntry = {
     consultancyType: entryData.consultancyType || 'Conference',
     ...entryData,
+    consultancyFee: feeVal,
+    fee: feeVal,
     id: newId,
     status: entryData.status || 'Waiting',
     date: entryData.date || new Date().toISOString().split('T')[0],
@@ -1551,7 +1559,7 @@ export function saveWaitingListEntry(entryData) {
 
   const updated = [...list, newEntry]
   writeStorage(WAITING_LIST_KEY, updated)
-  api.createWaitingListEntry(entryData).then((res) => {
+  api.createWaitingListEntry({ ...entryData, consultancyFee: feeVal }).then((res) => {
     if (res && res.id) {
       const current = getWaitingList()
       const idx = current.findIndex((w) => w.id === newId)
@@ -1569,9 +1577,15 @@ export function updateWaitingListEntry(id, entryData) {
   const idx = list.findIndex((w) => String(w.id).toLowerCase() === String(id).toLowerCase())
   if (idx === -1) throw new Error(`Waiting list item ${id} not found`)
 
-  list[idx] = { ...list[idx], ...entryData, id, updatedAt: new Date().toISOString() }
+  const feePatch = (entryData.consultancyFee !== undefined || entryData.fee !== undefined)
+    ? {
+        consultancyFee: Number(entryData.consultancyFee ?? entryData.fee ?? 0) || 0,
+        fee: Number(entryData.consultancyFee ?? entryData.fee ?? 0) || 0,
+      }
+    : {}
+  list[idx] = { ...list[idx], ...entryData, ...feePatch, id, updatedAt: new Date().toISOString() }
   writeStorage(WAITING_LIST_KEY, list)
-  api.updateWaitingListEntry(id, entryData).catch((e) => console.warn('MySQL updateWaitingListEntry sync:', e.message))
+  api.updateWaitingListEntry(id, { ...entryData, ...feePatch }).catch((e) => console.warn('MySQL updateWaitingListEntry sync:', e.message))
   return list[idx]
 }
 

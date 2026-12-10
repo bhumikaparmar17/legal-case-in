@@ -6,6 +6,7 @@ import {
   Building2, User, Hash, FileText, LayoutGrid, List, Calendar
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
+import SearchableSelect from '../components/SearchableSelect.jsx'
 import {
   getExtraBriefs, saveExtraBrief, updateExtraBrief, deleteExtraBrief,
   getClients, onStorageUpdate
@@ -658,17 +659,18 @@ export default function ExtraBriefAdvocate() {
 
                 <form onSubmit={handleSave} style={{ marginTop: '14px', display: 'grid', gap: '12px' }}>
                   <div className="form-field">
-                    <label className="field-lbl" style={{ marginBottom: '4px' }}>Autofill from Registered Client</label>
-                    <select
-                      className="form-input form-select"
-                      style={{ height: '36px', padding: '0 28px 0 11px', fontSize: '13px' }}
-                      onChange={(e) => handleClientSelect(e.target.value)}
-                    >
-                      <option value="">-- Choose Existing Client --</option>
-                      {clients.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name} ({c.id})</option>
-                      ))}
-                    </select>
+                    <label className="field-lbl" style={{ marginBottom: '4px' }}>Search Registered Client (Name, ID, or Phone)</label>
+                    <SearchableSelect
+                      items={clients}
+                      valueLabel=""
+                      getLabel={(c) => c.name}
+                      getSubLabel={(c) => c.phone || ''}
+                      getBadge={(c) => c.id}
+                      onSelect={(c) => handleClientSelect(c.id)}
+                      onClear={() => setFormData((p) => ({ ...p, clientName: '', idNumber: '' }))}
+                      placeholder="Type client name, ID, or phone to autofill..."
+                      inputStyle={{ height: '36px', fontSize: '13px' }}
+                    />
                   </div>
 
                   <div className="form-row-2" style={{ gap: '12px' }}>

@@ -48,6 +48,7 @@ export default function WaitingList() {
     timeSlot: '11:00 AM',
     status: 'Waiting',
     consultancyType: 'Conference',
+    consultancyFee: '',
     notes: '',
   }
   const [formData, setFormData] = useState(initialForm)
@@ -145,11 +146,12 @@ export default function WaitingList() {
     setFormData({
       clientName: item.clientName || '',
       address: item.address || item.purpose || '',
-      phone: item.phone || '',
+      phone: item.phone || item.phoneNo || item.mobile || '',
       date: item.date || '',
       timeSlot: item.timeSlot || '11:00 AM',
       status: item.status || 'Waiting',
       consultancyType: item.consultancyType || 'Conference',
+      consultancyFee: Number(item.consultancyFee ?? item.fee ?? 0) > 0 ? String(item.consultancyFee ?? item.fee) : '',
       notes: item.notes || '',
     })
     setShowModal(true)
@@ -161,10 +163,18 @@ export default function WaitingList() {
       showToast('error', 'Client Name is required.')
       return
     }
+    const phoneDigits = String(formData.phone || '').replace(/\D/g, '')
+    if (!formData.phone.trim() || phoneDigits.length < 10) {
+      showToast('error', 'Valid 10-digit Mobile Number is required.')
+      return
+    }
 
     try {
+      const feeNum = Number(formData.consultancyFee) || 0
       const payload = {
         ...formData,
+        consultancyFee: feeNum,
+        fee: feeNum,
         purpose: formData.address, // backward compatibility
       }
       if (editingItem) {
@@ -628,13 +638,14 @@ export default function WaitingList() {
 
                   <div className="form-row-2" style={{ marginBottom: '10px' }}>
                     <div className="form-field">
-                      <label className="field-lbl">Mobile Number</label>
+                      <label className="field-lbl">Mobile Number <span className="req">*</span></label>
                       <input
                         type="tel"
                         className="form-input"
                         value={formData.phone}
                         onChange={(e) => setFormData((p) => ({ ...p, phone: e.target.value }))}
-                        placeholder="e.g. +91 98765 43210"
+                        placeholder="e.g. 9876543210"
+                        required
                       />
                     </div>
                     <div className="form-field">
@@ -675,17 +686,31 @@ export default function WaitingList() {
                     </div>
                   </div>
 
-                  <div className="form-field" style={{ marginBottom: '14px' }}>
-                    <label className="field-lbl">Consultancy Queue Category <span className="req">*</span></label>
-                    <select
-                      className="form-input form-select"
-                      value={formData.consultancyType || 'Conference'}
-                      onChange={(e) => setFormData((p) => ({ ...p, consultancyType: e.target.value }))}
-                      style={{ fontWeight: '600' }}
-                    >
-                      <option value="Conference">👥 Conference Consultancy (Default Standard Queue)</option>
-                      <option value="Emergency">🚨 Emergency Consultancy (Priority Urgent Queue)</option>
-                    </select>
+                  <div className="form-row-2" style={{ marginBottom: '14px' }}>
+                    <div className="form-field">
+                      <label className="field-lbl">Consultancy Fees (₹)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        step="1"
+                        className="form-input"
+                        value={formData.consultancyFee}
+                        onChange={(e) => setFormData((p) => ({ ...p, consultancyFee: e.target.value }))}
+                        placeholder="e.g. 500"
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-lbl">Consultancy Queue Category <span className="req">*</span></label>
+                      <select
+                        className="form-input form-select"
+                        value={formData.consultancyType || 'Conference'}
+                        onChange={(e) => setFormData((p) => ({ ...p, consultancyType: e.target.value }))}
+                        style={{ fontWeight: '600' }}
+                      >
+                        <option value="Conference">👥 Conference Consultancy (Default Standard Queue)</option>
+                        <option value="Emergency">🚨 Emergency Consultancy (Priority Urgent Queue)</option>
+                      </select>
+                    </div>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px', marginTop: '6px' }}>
