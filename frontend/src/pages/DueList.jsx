@@ -25,6 +25,7 @@ export default function DueList() {
   const [payMode, setPayMode] = useState('Cash')
   const [payRemarks, setPayRemarks] = useState('')
   const [payDate, setPayDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [deleteTarget, setDeleteTarget] = useState(null)
   const [toast, setToast] = useState(null)
 
   useEffect(() => {
@@ -110,19 +111,28 @@ export default function DueList() {
   }
 
   const handleDeleteDue = (cs) => {
-    if (window.confirm(`Are you sure you want to remove the outstanding due of ₹${Number(cs.dueAmount || 0).toLocaleString('en-IN')} for Case "${cs.caseNumber}" (${cs.clientName}) from the due list? This will settle the pending balance without deleting the case docket.`)) {
-      try {
-        if (cs.billId) {
-          updateBill(cs.billId, { paidAmount: Number(cs.totalFees || 0), dueAmount: 0, status: 'Paid' })
-        }
-        if (cs.sourceType !== 'bill') {
-          clearCaseDue(cs.id)
-        }
-        showToast('success', `Outstanding due removed for Case ${cs.caseNumber}.`)
-        setDueCases(getDueList())
-      } catch (err) {
-        showToast('error', err.message || 'Failed to remove due entry.')
+    setDeleteTarget(cs)
+  }
+
+  const confirmDeleteDue = () => {
+    if (!deleteTarget) return
+    const cs = deleteTarget
+    try {
+      if (cs.billId) {
+        updateBill(cs.billId, { paidAmount: Number(cs.totalFees || 0), dueAmount: 0, status: 'Paid' })
       }
+      if (cs.sourceType !== 'bill') {
+        clearCaseDue(cs.id)
+      }
+      showToast('success', `Outstanding due removed for Case ${cs.caseNumber}.`)
+      setDueCases(getDueList())
+      if (payModalCase && payModalCase.id === cs.id) {
+        setPayModalCase(null)
+      }
+    } catch (err) {
+      showToast('error', err.message || 'Failed to remove due entry.')
+    } finally {
+      setDeleteTarget(null)
     }
   }
 
@@ -400,48 +410,89 @@ export default function DueList() {
           {/* Quick Collect Payment Modal */}
           {payModalCase && (
             <div className="mgmt-modal-overlay" onClick={() => setPayModalCase(null)}>
-              <div className="mgmt-modal-box" style={{ maxWidth: '460px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
-                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>
+              <div
+                className="mgmt-modal-box"
+                style={{
+                  maxWidth: '490px',
+                  width: '92%',
+                  padding: '22px 24px',
+                  borderRadius: '14px',
+                  background: '#ffffff',
+                  boxShadow: '0 20px 35px rgba(15, 23, 42, 0.22)',
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="mgmt-modal-header"
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'flex-start',
+                    gap: '12px',
+                    borderBottom: '1px solid #e2e8f0',
+                    paddingBottom: '12px',
+                  }}
+                >
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', lineHeight: 1.35, flex: 1 }}>
                     Receive Payment: {payModalCase.clientName}
                   </h3>
-                  <button className="clear-search-btn" onClick={() => setPayModalCase(null)}>✕</button>
+                  <button
+                    type="button"
+                    onClick={() => setPayModalCase(null)}
+                    aria-label="Close"
+                    style={{
+                      width: '28px',
+                      height: '28px',
+                      borderRadius: '6px',
+                      border: '1px solid #e2e8f0',
+                      background: '#f8fafc',
+                      color: '#475569',
+                      cursor: 'pointer',
+                      display: 'grid',
+                      placeItems: 'center',
+                      flexShrink: 0,
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
 
-                <div style={{ background: '#f8fafc', padding: '10px 12px', borderRadius: '6px', border: '1px solid #e2e8f0', margin: '12px 0', fontSize: '12px' }}>
+                <div style={{ background: '#f8fafc', padding: '11px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', margin: '14px 0', fontSize: '12.5px', lineHeight: 1.55, color: '#334155' }}>
                   <div><b>Case:</b> {payModalCase.caseNumber} ({payModalCase.id})</div>
-                  <div><b>Court:</b> {payModalCase.courtName}</div>
+                  <div><b>Court:</b> {payModalCase.courtName || '—'}</div>
                   <div style={{ marginTop: '4px' }}>
-                    <b>Current Due:</b> <span style={{ color: '#dc2626', fontWeight: '800', fontSize: '14px' }}>₹{Number(payModalCase.dueAmount).toLocaleString('en-IN')}</span>
+                    <b>Current Due:</b> <span style={{ color: '#dc2626', fontWeight: '800', fontSize: '14.5px' }}>₹{Number(payModalCase.dueAmount).toLocaleString('en-IN')}</span>
                   </div>
                 </div>
 
                 <form onSubmit={handleCollectPayment}>
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
-                    <label className="field-lbl">Payment Date</label>
-                    <input
-                      type="date"
-                      className="form-input"
-                      value={payDate}
-                      onChange={(e) => setPayDate(e.target.value)}
-                      required
-                    />
+                  <div className="form-row-2" style={{ marginBottom: '12px' }}>
+                    <div className="form-field">
+                      <label className="field-lbl">Payment Date</label>
+                      <input
+                        type="date"
+                        className="form-input"
+                        value={payDate}
+                        onChange={(e) => setPayDate(e.target.value)}
+                        required
+                      />
+                    </div>
+
+                    <div className="form-field">
+                      <label className="field-lbl">Amount Receiving (₹) <span className="req">*</span></label>
+                      <input
+                        type="number"
+                        className="form-input"
+                        value={payAmount}
+                        onChange={(e) => setPayAmount(e.target.value)}
+                        placeholder="Amount in Rupees"
+                        required
+                        autoFocus
+                      />
+                    </div>
                   </div>
 
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
-                    <label className="field-lbl">Amount Receiving (₹) <span className="req">*</span></label>
-                    <input
-                      type="number"
-                      className="form-input"
-                      value={payAmount}
-                      onChange={(e) => setPayAmount(e.target.value)}
-                      placeholder="Amount in Rupees"
-                      required
-                      autoFocus
-                    />
-                  </div>
-
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
+                  <div className="form-field" style={{ marginBottom: '12px' }}>
                     <label className="field-lbl">Payment Mode</label>
                     <select
                       className="form-input form-select"
@@ -455,7 +506,7 @@ export default function DueList() {
                     </select>
                   </div>
 
-                  <div className="form-field" style={{ marginBottom: '14px' }}>
+                  <div className="form-field" style={{ marginBottom: '16px' }}>
                     <label className="field-lbl">Remarks</label>
                     <input
                       type="text"
@@ -466,32 +517,96 @@ export default function DueList() {
                     />
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginTop: '16px', paddingTop: '14px', borderTop: '1px solid #e2e8f0' }}>
                     <button
                       type="button"
                       className="btn-secondary"
-                      style={{ color: '#dc2626', borderColor: '#fca5a5', background: '#fef2f2', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
-                      onClick={() => {
-                        if (window.confirm(`Are you sure you want to remove the outstanding due of ₹${Number(payModalCase.dueAmount || 0).toLocaleString('en-IN')} for Case "${payModalCase.caseNumber}" (${payModalCase.clientName}) from the due list?`)) {
-                          clearCaseDue(payModalCase.id)
-                          showToast('success', `Outstanding due removed for Case ${payModalCase.caseNumber}.`)
-                          setDueCases(getDueList())
-                          setPayModalCase(null)
-                        }
-                      }}
+                      style={{ height: '36px', color: '#dc2626', borderColor: '#fca5a5', background: '#fef2f2', display: 'inline-flex', alignItems: 'center', gap: '5px' }}
+                      onClick={() => handleDeleteDue(payModalCase)}
                     >
                       <Trash2 size={13} />
                       <span>Delete from Due List</span>
                     </button>
 
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      <button type="button" className="btn-secondary" onClick={() => setPayModalCase(null)}>Cancel</button>
-                      <button type="submit" className="btn-primary" style={{ background: '#16a34a', borderColor: '#15803d' }}>
+                    <div style={{ display: 'flex', gap: '8px', marginLeft: 'auto' }}>
+                      <button type="button" className="btn-secondary" style={{ height: '36px', padding: '0 14px' }} onClick={() => setPayModalCase(null)}>Cancel</button>
+                      <button type="submit" className="btn-primary" style={{ height: '36px', padding: '0 16px', background: '#16a34a', borderColor: '#15803d', color: '#ffffff' }}>
                         Save &amp; Update Due
                       </button>
                     </div>
                   </div>
                 </form>
+              </div>
+            </div>
+          )}
+
+          {/* Custom Delete Confirmation Message Box */}
+          {deleteTarget && (
+            <div className="mgmt-modal-overlay" style={{ zIndex: 1100 }} onClick={() => setDeleteTarget(null)}>
+              <div
+                className="mgmt-modal-box"
+                style={{
+                  maxWidth: '430px',
+                  width: '92%',
+                  padding: '22px 24px',
+                  borderRadius: '14px',
+                  background: '#ffffff',
+                  boxShadow: '0 20px 35px rgba(15, 23, 42, 0.25)',
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '12px' }}>
+                  <div style={{ width: '40px', height: '40px', borderRadius: '50%', background: '#fee2e2', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                    <Trash2 size={18} color="#dc2626" />
+                  </div>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '700', color: '#991b1b' }}>
+                      Remove from Due List?
+                    </h3>
+                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
+                      This will settle the pending balance without deleting the case docket.
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px 12px', fontSize: '13px', color: '#334155', lineHeight: 1.55, marginBottom: '18px' }}>
+                  <div><strong>Client:</strong> {deleteTarget.clientName}</div>
+                  <div><strong>Case:</strong> {deleteTarget.caseNumber} ({deleteTarget.id})</div>
+                  <div>
+                    <strong>Outstanding Due:</strong>{' '}
+                    <span style={{ color: '#dc2626', fontWeight: '800' }}>
+                      ₹{Number(deleteTarget.dueAmount || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ height: '36px', padding: '0 16px', borderRadius: '8px', fontSize: '13px', fontWeight: '600' }}
+                    onClick={() => setDeleteTarget(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary"
+                    style={{
+                      height: '36px',
+                      padding: '0 16px',
+                      borderRadius: '8px',
+                      fontSize: '13px',
+                      fontWeight: '700',
+                      background: '#dc2626',
+                      borderColor: '#b91c1c',
+                      color: '#ffffff',
+                    }}
+                    onClick={confirmDeleteDue}
+                  >
+                    Confirm Remove
+                  </button>
+                </div>
               </div>
             </div>
           )}
