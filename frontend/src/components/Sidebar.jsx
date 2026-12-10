@@ -304,6 +304,7 @@ export default function Sidebar() {
                 >
                   <button
                     type="button"
+                    className="sidebar-export-btn"
                     disabled={downloadingTable === 'complete'}
                     onClick={handleCompleteBackup}
                     title="Download all 10 tables in one Excel (.xlsx) workbook"
@@ -337,11 +338,12 @@ export default function Sidebar() {
                     Download Individual Data
                   </div>
 
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '250px', overflowY: 'auto' }}>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '250px', overflowY: 'auto', padding: '3px 4px' }}>
                     {individualTables.map((tbl) => (
                       <button
                         key={tbl.key}
                         type="button"
+                        className="sidebar-export-btn"
                         disabled={!tbl.enabled || downloadingTable === tbl.key}
                         onClick={() => {
                           if (tbl.enabled) {

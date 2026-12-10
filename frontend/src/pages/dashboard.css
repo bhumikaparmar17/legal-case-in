@@ -2080,3 +2080,12 @@
   .rr-num { display: none; }
   .rail-tip { font-size: 9px; }
 }
+
+.sidebar-export-btn {
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.sidebar-export-btn:hover:not(:disabled) {
+  transform: scale(1.02);
+  box-shadow: 0 4px 10px rgba(29, 78, 216, 0.16);
+}

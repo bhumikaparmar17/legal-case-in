@@ -28,7 +28,7 @@ export default function DateWiseCaseSearch() {
   const [search, setSearch] = useState('')
   const [viewMode, setViewMode] = useState('table') // 'table' | 'pdf'
   const [pdfPage, setPdfPage] = useState(1)
-  const PDF_PAGE_SIZE = 10
+  const PDF_PAGE_SIZE = 9
 
   useEffect(() => {
     api.getCases().then((data) => {
@@ -392,17 +392,17 @@ export default function DateWiseCaseSearch() {
       <div className="table-scroll-container" style={{ overflowX: 'auto' }}>
         <table className="mgmt-table" style={{ width: '100%', minWidth: '1100px', fontSize: '12px' }}>
           <thead>
-            <tr style={{ background: '#0f172a', color: '#ffffff' }}>
-              <th style={{ width: '45px', textAlign: 'center', color: '#ffffff' }}>#</th>
-              <th style={{ width: '100px', color: '#ffffff' }}>CLIENT ID</th>
-              <th style={{ width: '160px', color: '#ffffff' }}>CLIENT FULL NAME</th>
-              <th style={{ width: '110px', color: '#ffffff' }}>MOBILE NO</th>
-              <th style={{ width: '140px', color: '#ffffff' }}>CASE NUMBER</th>
-              <th style={{ width: '150px', color: '#ffffff' }}>COURT NAME</th>
-              <th style={{ width: '115px', color: '#ffffff' }}>APPEARANCE DATE</th>
-              <th style={{ minWidth: '220px', color: '#ffffff' }}>FOR / PURPOSE OF HEARING</th>
-              <th style={{ width: '95px', color: '#ffffff' }}>CONTRACT</th>
-              <th style={{ width: '120px', color: '#ffffff' }}>OTHER CASE NO</th>
+            <tr>
+              <th style={{ width: '45px', textAlign: 'center' }}>#</th>
+              <th style={{ width: '100px' }}>CLIENT ID</th>
+              <th style={{ width: '160px' }}>CLIENT FULL NAME</th>
+              <th style={{ width: '110px' }}>MOBILE NO</th>
+              <th style={{ width: '140px' }}>CASE NUMBER</th>
+              <th style={{ width: '150px' }}>COURT NAME</th>
+              <th style={{ width: '115px' }}>APPEARANCE DATE</th>
+              <th style={{ minWidth: '220px' }}>FOR / PURPOSE OF HEARING</th>
+              <th style={{ width: '95px' }}>CONTRACT</th>
+              <th style={{ width: '120px' }}>OTHER CASE NO</th>
             </tr>
           </thead>
           <tbody>
@@ -504,15 +504,16 @@ export default function DateWiseCaseSearch() {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: '10px',
-          paddingBottom: '6px',
-          marginBottom: '5px',
+          paddingTop: '10px',
+          paddingBottom: '16px',
+          marginBottom: '6px',
           borderBottom: '2px solid #0f172a',
         }}
       >
         <div
           style={{
-            width: '50px',
-            height: '50px',
+            width: '56px',
+            height: '56px',
             borderRadius: '50%',
             backgroundColor: '#0f172a',
             color: '#ffffff',
@@ -527,26 +528,26 @@ export default function DateWiseCaseSearch() {
             printColorAdjust: 'exact',
           }}
         >
-          <Scale size={18} strokeWidth={2.2} color="#ffffff" />
-          <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+          <Scale size={20} strokeWidth={2.2} color="#ffffff" />
+          <span style={{ fontSize: '7px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
         </div>
 
-        <div style={{ textAlign: 'center', flex: 1 }}>
-          <div style={{ fontSize: '18px', fontWeight: '900', color: '#0f172a', letterSpacing: '1px', textDecoration: 'underline', textUnderlineOffset: '3px' }}>
+        <div style={{ textAlign: 'center', flex: 1, padding: '6px' }}>
+          <div style={{ fontSize: '26px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.4px', lineHeight: 1.3, textDecoration: 'underline', textUnderlineOffset: '5px' }}>
             ANUPAM MAITY
           </div>
-          <div style={{ fontSize: '11px', fontWeight: '800', color: '#0f172a', marginTop: '1px', letterSpacing: '0.6px' }}>
+          <div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a', marginTop: '8px', letterSpacing: '0.35px', lineHeight: 1.4 }}>
             ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION · CONTAI :: PURBA MEDINIPUR
           </div>
-          <div style={{ fontSize: '10.5px', fontWeight: '700', color: '#0f172a', marginTop: '1px' }}>
+          <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#0f172a', marginTop: '7px', letterSpacing: '0.4px', lineHeight: 1.35 }}>
             PHONE NO: {OFFICE.phone}
           </div>
         </div>
 
         <div
           style={{
-            width: '50px',
-            height: '50px',
+            width: '56px',
+            height: '56px',
             borderRadius: '50%',
             backgroundColor: '#0f172a',
             color: '#ffffff',
@@ -561,8 +562,8 @@ export default function DateWiseCaseSearch() {
             printColorAdjust: 'exact',
           }}
         >
-          <Scale size={18} strokeWidth={2.2} color="#ffffff" />
-          <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+          <Scale size={20} strokeWidth={2.2} color="#ffffff" />
+          <span style={{ fontSize: '7px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
         </div>
       </div>
 
@@ -591,12 +592,12 @@ export default function DateWiseCaseSearch() {
         <div>
           {paginatedPdfRecords.map((rec, idx) => {
             const serialNo = (safePdfPage - 1) * PDF_PAGE_SIZE + idx + 1
+            const isLastRow = idx === paginatedPdfRecords.length - 1
             return (
               <div
                 key={rec.id || serialNo}
                 style={{
-                  borderBottom: '2px solid #0f172a',
-                  padding: '4px 0',
+                  padding: '4px 0 0',
                   background: '#ffffff',
                   breakInside: 'avoid',
                   pageBreakInside: 'avoid',
@@ -634,7 +635,25 @@ export default function DateWiseCaseSearch() {
                     </span>
                   </div>
                   <div style={{ fontWeight: '600' }}>{rec.psCaseNumber || rec.otherCaseNumber || '—'}</div>
-                  <div style={{ fontWeight: '600' }}>{rec.courtName || '—'}</div>
+                  <div>
+                    {rec.courtName ? (
+                      <span
+                        style={{
+                          display: 'inline-block',
+                          backgroundColor: '#ffedd5',
+                          border: '1px solid #fdba74',
+                          color: '#0f172a',
+                          padding: '0 5px',
+                          borderRadius: '2px',
+                          fontWeight: '800',
+                          WebkitPrintColorAdjust: 'exact',
+                          printColorAdjust: 'exact',
+                        }}
+                      >
+                        {rec.courtName}
+                      </span>
+                    ) : '—'}
+                  </div>
                   <div style={{ fontWeight: '600' }}>{rec.vsName || '—'}</div>
                   <div>
                     <span
@@ -676,7 +695,7 @@ export default function DateWiseCaseSearch() {
                       printColorAdjust: 'exact',
                     }}
                   >
-                    {rec.clientId || '—'}
+                    {rec.clientId && rec.clientId !== '—' ? `ID no. ${rec.clientId}` : '—'}
                   </span>
                   <span style={{ fontWeight: '700', lineHeight: '1.25' }}>
                     {rec.clientName || '—'}
@@ -714,13 +733,13 @@ export default function DateWiseCaseSearch() {
                           printColorAdjust: 'exact',
                         }}
                       >
-                        DUE DATE:
+                        FURTHER NEW DATE:
                       </span>
                     </div>
                   </div>
                 </div>
 
-                {/* Line 4: Ref Name & Ref Ph No (Inline Aligned) */}
+                {/* Line 4: Ref Name (+ Ref Ph No) & FOR: */}
                 <div
                   style={{
                     display: 'flex',
@@ -733,13 +752,25 @@ export default function DateWiseCaseSearch() {
                 >
                   <div>
                     <strong style={{ marginRight: '6px' }}>Ref Name:</strong>
-                    <span style={{ fontWeight: '600' }}>{rec.referenceName || ''}</span>
+                    <span style={{ fontWeight: '600' }}>
+                      {[rec.referenceName, rec.referencePhone].filter(Boolean).join(' - ')}
+                    </span>
                   </div>
                   <div style={{ minWidth: '180px', textAlign: 'left' }}>
-                    <strong style={{ marginRight: '6px' }}>Ref Ph No:</strong>
-                    <span style={{ fontWeight: '600' }}>{rec.referencePhone || ''}</span>
+                    <strong style={{ marginRight: '6px' }}>FOR:</strong>
                   </div>
                 </div>
+                {!isLastRow && (
+                  <div
+                    style={{
+                      height: '2px',
+                      backgroundColor: '#64748b',
+                      marginTop: '4px',
+                      WebkitPrintColorAdjust: 'exact',
+                      printColorAdjust: 'exact',
+                    }}
+                  />
+                )}
               </div>
             )
           })}
@@ -762,7 +793,7 @@ export default function DateWiseCaseSearch() {
           }}
         >
           <span style={{ fontSize: '12px', color: '#475569', fontWeight: '600' }}>
-            Showing {(safePdfPage - 1) * PDF_PAGE_SIZE + 1}–{Math.min(safePdfPage * PDF_PAGE_SIZE, filteredRecords.length)} of {filteredRecords.length} entries (10 per page)
+            Showing {(safePdfPage - 1) * PDF_PAGE_SIZE + 1}–{Math.min(safePdfPage * PDF_PAGE_SIZE, filteredRecords.length)} of {filteredRecords.length} entries ({PDF_PAGE_SIZE} per page)
           </span>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <button
@@ -791,7 +822,7 @@ export default function DateWiseCaseSearch() {
       )}
 
       {/* Chambers Footer */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '10px', paddingTop: '6px', borderTop: '1px solid #0f172a' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '4px', paddingTop: '6px', borderTop: '1.5px solid #0f172a' }}>
         <div style={{ fontSize: '10.5px', color: '#64748b' }}>
           <strong>{OFFICE.name}</strong> · {OFFICE.address}
         </div>

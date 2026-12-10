@@ -122,6 +122,92 @@ function pickBestVoice(langCode, voices) {
   return candidates.sort((a, b) => score(b) - score(a))[0]
 }
 
+// Soft ambient instrumental MP3 for the 7.5s gap between announcements
+const GAP_MUSIC_SRC = '/audio/gap-music.mp3'
+const GAP_MUSIC_TARGET_VOLUME = 0.35
+let gapAudioEl = null
+let gapFadeTimer = null
+
+function clearGapFade() {
+  if (gapFadeTimer) {
+    clearInterval(gapFadeTimer)
+    gapFadeTimer = null
+  }
+}
+
+function getGapAudio() {
+  if (typeof window === 'undefined' || typeof Audio === 'undefined') return null
+  if (!gapAudioEl) {
+    gapAudioEl = new Audio(GAP_MUSIC_SRC)
+    gapAudioEl.loop = true
+    gapAudioEl.preload = 'auto'
+    gapAudioEl.volume = 0
+  }
+  return gapAudioEl
+}
+
+function stopGapMusic() {
+  clearGapFade()
+  if (!gapAudioEl) return
+  try {
+    if (gapAudioEl.paused) {
+      gapAudioEl.volume = 0
+      return
+    }
+    const startVol = gapAudioEl.volume
+    if (startVol <= 0.01) {
+      gapAudioEl.volume = 0
+      gapAudioEl.pause()
+      return
+    }
+    const steps = 8
+    const stepMs = 35
+    let step = 0
+    gapFadeTimer = setInterval(() => {
+      step += 1
+      const nextVol = Math.max(0, startVol * (1 - step / steps))
+      if (gapAudioEl) gapAudioEl.volume = nextVol
+      if (step >= steps) {
+        clearGapFade()
+        if (gapAudioEl) {
+          gapAudioEl.volume = 0
+          gapAudioEl.pause()
+        }
+      }
+    }, stepMs)
+  } catch {
+    // Ignore audio pause errors gracefully
+  }
+}
+
+function startGapMusic() {
+  const audio = getGapAudio()
+  if (!audio) return
+  clearGapFade()
+  try {
+    audio.volume = 0
+    const playPromise = audio.play()
+    if (playPromise && typeof playPromise.catch === 'function') {
+      playPromise.catch(() => {
+        // Ignore autoplay restrictions gracefully
+      })
+    }
+    const steps = 10
+    const stepMs = 40
+    let step = 0
+    gapFadeTimer = setInterval(() => {
+      step += 1
+      const nextVol = Math.min(GAP_MUSIC_TARGET_VOLUME, (GAP_MUSIC_TARGET_VOLUME * step) / steps)
+      if (gapAudioEl) gapAudioEl.volume = nextVol
+      if (step >= steps) {
+        clearGapFade()
+      }
+    }, stepMs)
+  } catch {
+    // Ignore autoplay restrictions gracefully
+  }
+}
+
 export default function TvDisplayScreen() {
   const navigate = useNavigate()
   const office = useOfficeProfile()
@@ -211,6 +297,7 @@ export default function TvDisplayScreen() {
       return
     }
     pendingAnnounceRef.current = null
+    stopGapMusic()
     const todayDateStr = new Date().toISOString().split('T')[0]
     const tokenizedQueue = buildTokenizedDailyQueue(fullList, todayDateStr)
     const active = tokenizedQueue.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
@@ -569,6 +656,7 @@ export default function TvDisplayScreen() {
       setAudioEnabled(true)
       try { localStorage.setItem('legalcase_tv_audio_enabled', 'true') } catch { }
     } else {
+      stopGapMusic()
       voiceQueue.clearAll()
       if (isNoticeSpeakingRef.current && typeof window !== 'undefined' && 'speechSynthesis' in window) {
         try { window.speechSynthesis.cancel() } catch {}
@@ -675,7 +763,7 @@ export default function TvDisplayScreen() {
           if (cancelled) return
           if (!isNoticeSpeakingRef.current) {
             // Interrupted by a client consultation call: resume idle loop after client call finishes
-            scheduleNext(5000)
+            scheduleNext(7500)
             return
           }
           if (rest.length > 0) {
@@ -713,7 +801,7 @@ export default function TvDisplayScreen() {
     const speakIdleStep = () => {
       if (cancelled) return
       if (!audioEnabledRef.current || (typeof document !== 'undefined' && document.hidden)) {
-        scheduleNext(5000)
+        scheduleNext(7500)
         return
       }
       if (typeof window === 'undefined' || !('speechSynthesis' in window)) return
@@ -753,29 +841,30 @@ export default function TvDisplayScreen() {
           const introBanner = {
             id: 'advocate-chamber-intro',
             headline: 'Welcome to Advocate Anupam Maity Chambers',
-            text: `Advocate High Court & District Judges Court — Serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases.toLocaleString('en-IN')} successful cases handled.`,
+            text: `Advocate High Court, Contai Court & District Judges Court — Serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases.toLocaleString('en-IN')} successful cases handled.`,
             tag: 'Chamber Profile',
             priority: 'Normal',
             date: 'Live Chamber Update',
           }
           items.push({
             lang: 'hi-IN',
-            text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
+            text: `अधिवक्ता अनुपम माइती के चैंबर में आपका स्वागत है। हाई कोर्ट, कोंटाई कोर्ट और डिस्ट्रिक्ट जज कोर्ट के अधिवक्ता, जो पिछले ${ADVOCATE_EXPERIENCE_YEARS} वर्षों के अनुभव के साथ अब तक ${liveCases} सफल मामलों का संचालन कर चुके हैं।`,
             bannerOverride: introBanner,
           })
           items.push({
             lang: 'en-IN',
-            text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
+            text: `Welcome to the chambers of Advocate Anupam Maity, Advocate High Court, Contai Court and District Judges Court, serving clients with over ${ADVOCATE_EXPERIENCE_YEARS} years of legal experience and ${liveCases} successful cases handled.`,
             bannerOverride: introBanner,
           })
         }
       }
 
       if (items.length === 0) {
-        scheduleNext(5000)
+        scheduleNext(7500)
         return
       }
 
+      stopGapMusic()
       isNoticeSpeakingRef.current = true
       speakUtterancesSequentially(items, () => {
         isNoticeSpeakingRef.current = false
@@ -793,13 +882,18 @@ export default function TvDisplayScreen() {
             }
           })
         }
-        scheduleNext(playedClientCall || remainingIdleItemsRef.current.length > 0 ? 1500 : 5000)
+        const nextDelay = playedClientCall || remainingIdleItemsRef.current.length > 0 ? 1500 : 7500
+        if (nextDelay === 7500 && audioEnabledRef.current && !(typeof document !== 'undefined' && document.hidden)) {
+          startGapMusic()
+        }
+        scheduleNext(nextDelay)
       })
     }
 
     scheduleNext(2000)
     return () => {
       cancelled = true
+      stopGapMusic()
       if (repeatTimer) clearTimeout(repeatTimer)
       if (betweenNoticeTimer) clearTimeout(betweenNoticeTimer)
       if (isNoticeSpeakingRef.current) {

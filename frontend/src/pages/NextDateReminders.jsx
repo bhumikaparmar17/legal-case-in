@@ -18,10 +18,17 @@ import './management.css'
 
 export default function NextDateReminders() {
   const navigate = useNavigate()
+  const causeListRef = useRef(null)
   const [cases, setCases] = useState(() => getCases())
   const [clients, setClients] = useState(() => getClients())
   const [reminders, setReminders] = useState(() => getReminders())
   const [activeFilter, setActiveFilter] = useState('all') // 'today' | 'upcoming' | 'overdue' | 'all'
+  const selectFilterAndScroll = (filter) => {
+    setActiveFilter(filter)
+    setTimeout(() => {
+      causeListRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, 50)
+  }
   const [search, setSearch] = useState('')
   const [searchMode, setSearchMode] = useState('all') // 'all' | 'clientId' | 'caseNumber'
   const [isRefreshing, setIsRefreshing] = useState(false)
@@ -30,12 +37,6 @@ export default function NextDateReminders() {
   const [pageSize, setPageSize] = useState(50)
   const [toast, setToast] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
-
-  // ---------------- Section 6: Date-Wise Case List States ----------------
-  const [dateFrom, setDateFrom] = useState('')
-  const [dateTo, setDateTo] = useState('')
-  const [dateListPage, setDateListPage] = useState(1)
-  const [dateListPageSize, setDateListPageSize] = useState(50)
 
   // ---------------- Section 4: + New Entry Modal States ----------------
   const [showNewEntryModal, setShowNewEntryModal] = useState(false)
@@ -440,11 +441,8 @@ export default function NextDateReminders() {
     setIsRefreshing(true)
     setSearch('')
     setSearchMode('all')
-    setDateFrom('')
-    setDateTo('')
     setActiveFilter('all')
     setCurrentPage(1)
-    setDateListPage(1)
     try {
       const [freshCases, freshClients] = await Promise.all([
         api.getCases().catch(() => null),
@@ -535,29 +533,6 @@ export default function NextDateReminders() {
       showToast('error', err.message || 'Failed to save case entry.')
     }
   }
-
-  // ---------------- Section 6: Date-Wise Case List Filtering ----------------
-  const dateRangeInvalid = Boolean(dateFrom && dateTo && dateFrom > dateTo)
-
-  const dateFilteredCases = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return cases
-      .filter((cs) => {
-        if (dateRangeInvalid) return false
-        if (dateFrom && (!cs.nextDate || cs.nextDate < dateFrom)) return false
-        if (dateTo && (!cs.nextDate || cs.nextDate > dateTo)) return false
-        if (q && !matchesSearchQuery(cs, q, searchMode)) return false
-        return true
-      })
-      .sort((a, b) => (a.nextDate || '').localeCompare(b.nextDate || ''))
-  }, [cases, dateRangeInvalid, dateFrom, dateTo, search, searchMode])
-
-  const totalDatePages = Math.max(1, Math.ceil(dateFilteredCases.length / dateListPageSize))
-  const safeDateListPage = Math.min(dateListPage, totalDatePages)
-
-  const paginatedDateFilteredCases = useMemo(() => {
-    return dateFilteredCases.slice((safeDateListPage - 1) * dateListPageSize, safeDateListPage * dateListPageSize)
-  }, [dateFilteredCases, safeDateListPage, dateListPageSize])
 
   const matchedNewEntryCases = useMemo(() => {
     if (!showCaseSelectorDropdown) return []
@@ -672,7 +647,7 @@ export default function NextDateReminders() {
                 cursor: 'pointer',
                 borderRadius: '8px',
               }}
-              onClick={() => setActiveFilter('today')}
+              onClick={() => selectFilterAndScroll('today')}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', color: '#1e40af' }}>Today's Listings</span>
@@ -695,7 +670,7 @@ export default function NextDateReminders() {
                 cursor: 'pointer',
                 borderRadius: '8px',
               }}
-              onClick={() => setActiveFilter('upcoming')}
+              onClick={() => selectFilterAndScroll('upcoming')}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', color: '#15803d' }}>Upcoming Hearings</span>
@@ -718,7 +693,7 @@ export default function NextDateReminders() {
                 cursor: 'pointer',
                 borderRadius: '8px',
               }}
-              onClick={() => setActiveFilter('overdue')}
+              onClick={() => selectFilterAndScroll('overdue')}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', color: '#b91c1c' }}>Past / Need Next Date</span>
@@ -741,7 +716,7 @@ export default function NextDateReminders() {
                 cursor: 'pointer',
                 borderRadius: '8px',
               }}
-              onClick={() => setActiveFilter('all')}
+              onClick={() => selectFilterAndScroll('all')}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '11px', textTransform: 'uppercase', fontWeight: '700', color: '#6d28d9' }}>All Court Dockets</span>
@@ -762,7 +737,6 @@ export default function NextDateReminders() {
                 onChange={(e) => {
                   setSearchMode(e.target.value)
                   setCurrentPage(1)
-                  setDateListPage(1)
                 }}
                 className="form-input"
                 style={{ width: '140px', fontWeight: '600', fontSize: '12.5px', cursor: 'pointer', background: '#f8fafc' }}
@@ -788,7 +762,6 @@ export default function NextDateReminders() {
                   onChange={(e) => {
                     setSearch(e.target.value)
                     setCurrentPage(1)
-                    setDateListPage(1)
                   }}
                   className="form-input"
                   style={{ paddingLeft: '32px' }}
@@ -809,194 +782,8 @@ export default function NextDateReminders() {
             </div>
           </div>
 
-          {/* ---------------- Section 6: Date-Wise Case List (Directly Below Search Bar) ---------------- */}
-          <section className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1.5px solid #cbd5e1', marginBottom: '14px', overflow: 'hidden' }}>
-            <div className="panel-card-head" style={{ background: '#f8fafc', borderBottom: '1px solid #e2e8f0', padding: '12px 16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-              <div className="pch-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <span className="pch-dot" style={{ background: '#2563eb' }} />
-                <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '800', color: '#0f172a' }}>Date-Wise Case List</h3>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#475569' }}>From Date:</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    style={{ width: '150px', padding: '4px 8px', fontSize: '12px' }}
-                    value={dateFrom}
-                    onChange={(e) => setDateFrom(e.target.value)}
-                  />
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <label style={{ fontSize: '12px', fontWeight: '700', color: '#475569' }}>To Date:</label>
-                  <input
-                    type="date"
-                    className="form-input"
-                    style={{ width: '150px', padding: '4px 8px', fontSize: '12px' }}
-                    value={dateTo}
-                    onChange={(e) => setDateTo(e.target.value)}
-                  />
-                </div>
-                {(dateFrom || dateTo) && (
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    style={{ padding: '4px 8px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px' }}
-                    onClick={() => {
-                      setDateFrom('')
-                      setDateTo('')
-                    }}
-                  >
-                    <RotateCcw size={12} />
-                    <span>Clear Dates</span>
-                  </button>
-                )}
-                <span className="panel-count">{dateFilteredCases.length} Matching Records</span>
-              </div>
-            </div>
-
-            {/* Date Validation Alert */}
-            {dateRangeInvalid && (
-              <div style={{ background: '#fef2f2', borderBottom: '1px solid #fecaca', padding: '10px 16px', color: '#dc2626', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <AlertCircle size={16} />
-                <strong>Validation Warning:</strong> From Date cannot be later than To Date. Please adjust the date range.
-              </div>
-            )}
-
-            {/* Structured Register Table */}
-            <div className="table-scroll-container">
-              <table className="mgmt-table">
-                <thead>
-                  <tr style={{ background: '#f1f5f9' }}>
-                    <th style={{ width: '55px', textAlign: 'center' }}>SL NO.</th>
-                    <th style={{ width: '130px' }}>CASE NUMBER</th>
-                    <th style={{ width: '130px' }}>PS CASE NUMBER</th>
-                    <th>COURT NAME</th>
-                    <th>CLIENT / PARTY NAME</th>
-                    <th style={{ width: '115px' }}>APPEARANCE DATE</th>
-                    <th>PP NAME</th>
-                    <th>FOR / PURPOSE</th>
-                    <th style={{ width: '165px', textAlign: 'center' }}>ACTIONS</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dateFilteredCases.length === 0 ? (
-                    <tr>
-                      <td colSpan={9} className="empty-table-cell">
-                        <AlertCircle size={18} className="empty-ic" />
-                        <span>No cases found for the selected date range.</span>
-                      </td>
-                    </tr>
-                  ) : (
-                    paginatedDateFilteredCases.map((cs, idx) => (
-                      <tr key={cs.id} className="table-row-clickable" onClick={() => handleOpenReminderAction(cs)}>
-                        <td style={{ textAlign: 'center', fontWeight: '700', color: '#64748b', padding: '5px 6px' }}>
-                          {(safeDateListPage - 1) * dateListPageSize + idx + 1}
-                        </td>
-                        <td style={{ maxWidth: '140px', padding: '5px 8px' }}>
-                          <strong className="primary-text" style={{ display: 'block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.caseNumber}>
-                            {cs.caseNumber}
-                          </strong>
-                          <small className="muted-subtext" style={{ display: 'block', fontSize: '10.5px' }}>{cs.id}</small>
-                        </td>
-                        <td style={{ maxWidth: '130px', padding: '5px 8px' }}>
-                          <span style={{ display: 'block', fontSize: '11.5px', color: '#334155', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.psCaseNumber || cs.otherCaseNumber || '—'}>
-                            {cs.psCaseNumber || cs.otherCaseNumber || '—'}
-                          </span>
-                        </td>
-                        <td style={{ maxWidth: '120px', padding: '5px 8px' }}>
-                          <span style={{ display: 'block', fontSize: '11.5px', fontWeight: '600', color: '#0f172a', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.courtName}>
-                            {cs.courtName}
-                          </span>
-                        </td>
-                        <td style={{ maxWidth: '230px', padding: '5px 8px' }}>
-                          <strong className="primary-text" style={{ display: 'block', fontSize: '12px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.clientName}>
-                            {cs.clientName}
-                          </strong>
-                          <small className="muted-subtext" style={{ display: 'block', fontSize: '10.5px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.phone || '—'}>
-                            {cs.phone || '—'}
-                          </small>
-                        </td>
-                        <td style={{ whiteSpace: 'nowrap', padding: '5px 8px' }}>
-                          <div className="hearing-date-badge">
-                            <Calendar size={11} className="h-cal-ic" />
-                            <strong style={{ fontSize: '11.5px' }}>{cs.nextDate || 'Not Set'}</strong>
-                          </div>
-                        </td>
-                        <td style={{ maxWidth: '130px', padding: '5px 8px' }}>
-                          <span style={{ display: 'block', fontSize: '11.5px', color: '#1e40af', fontWeight: '600', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.ppName || '—'}>
-                            {cs.ppName || '—'}
-                          </span>
-                        </td>
-                        <td style={{ maxWidth: '170px', padding: '5px 8px' }}>
-                          <span style={{ display: 'block', fontSize: '11.5px', color: '#475569', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }} title={cs.purpose || 'Court appearance'}>
-                            {cs.purpose || 'Court appearance'}
-                          </span>
-                        </td>
-                        <td style={{ textAlign: 'center', padding: '5px 6px', whiteSpace: 'nowrap' }}>
-                          <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }} onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              className="btn-icon-subtle"
-                              style={{ padding: '3px 6px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#2563eb', cursor: 'pointer', borderRadius: '4px' }}
-                              onClick={() => {
-                                handleSelectCaseForNewEntry(cs)
-                                setShowNewEntryModal(true)
-                              }}
-                              title="Edit Case Entry"
-                            >
-                              <Edit3 size={12} />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-primary"
-                              style={{ padding: '3px 8px', fontSize: '11px', background: '#7c3aed', borderColor: '#6d28d9' }}
-                              onClick={() => handleOpenReminderAction(cs)}
-                              title="Open Reminder Action Detail & Scroll Down"
-                            >
-                              Reminder Action
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-icon-subtle"
-                              style={{ padding: '3px 6px', background: '#dcfce7', border: '1px solid #86efac', color: '#15803d', cursor: 'pointer', borderRadius: '4px' }}
-                              onClick={() => handleSendWhatsApp(cs)}
-                              title="Send WhatsApp Reminder"
-                            >
-                              <MessageSquare size={12} color="#16a34a" />
-                            </button>
-                            <button
-                              type="button"
-                              className="btn-icon-subtle"
-                              style={{ padding: '3px 6px', background: '#fee2e2', border: '1px solid #fecaca', color: '#dc2626', cursor: 'pointer', borderRadius: '4px' }}
-                              onClick={() => setDeleteConfirmCase(cs)}
-                              title="Delete Case Schedule Entry"
-                            >
-                              <Trash2 size={12} color="#dc2626" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
-
-            <Pagination
-              currentPage={safeDateListPage}
-              totalItems={dateFilteredCases.length}
-              pageSize={dateListPageSize}
-              onPageChange={setDateListPage}
-              onPageSizeChange={(sz) => {
-                setDateListPageSize(sz)
-                setDateListPage(1)
-              }}
-            />
-          </section>
-
           {/* All Listings Schedule Table */}
-          <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden', marginBottom: '20px' }}>
+          <div ref={causeListRef} className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden', marginBottom: '20px' }}>
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot pch-violet" />
@@ -1126,35 +913,53 @@ export default function NextDateReminders() {
               className="panel"
               style={{
                 background: '#ffffff',
-                border: '2px solid #7c3aed',
-                borderRadius: '10px',
-                padding: '20px',
+                border: '1.5px solid #c4b5fd',
+                borderRadius: '12px',
+                padding: '18px 20px',
                 marginBottom: '24px',
-                boxShadow: '0 8px 24px rgba(124, 58, 237, 0.12)',
+                boxShadow: '0 8px 24px rgba(124, 58, 237, 0.1)',
               }}
             >
               {/* Header with ONLY EXPLICIT CLOSE (X) BUTTON */}
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
-                <div>
-                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#f5f3ff', color: '#7c3aed', padding: '3px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: '700', marginBottom: '4px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', background: '#f5f3ff', color: '#6d28d9', padding: '3px 9px', borderRadius: '6px', fontSize: '11px', fontWeight: '700', marginBottom: '6px' }}>
                     <CalendarClock size={13} />
                     <span>Active Reminder Action Dossier</span>
                   </div>
-                  <h3 style={{ margin: '4px 0 0', fontSize: '17px', fontWeight: '800', color: '#0f172a' }}>
-                    {actionCase.caseNumber} — {actionCase.clientName} ({actionCase.id})
+                  <h3 style={{ margin: 0, fontSize: '16.5px', fontWeight: '800', color: '#0f172a', lineHeight: 1.35, wordBreak: 'break-word' }}>
+                    {actionCase.caseNumber && actionCase.caseNumber !== '—'
+                      ? `${actionCase.caseNumber} — ${actionCase.clientName}`
+                      : actionCase.clientName}{' '}
+                    <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#6d28d9', background: '#f5f3ff', padding: '1px 7px', borderRadius: '5px', verticalAlign: 'middle' }}>
+                      ID: {actionCase.id}
+                    </span>
                   </h3>
-                  <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#64748b' }}>
-                    Client Mobile: {actionCase.phone || 'N/A'} · Under Section: {actionCase.underSection || 'N/A'}
+                  <p style={{ margin: '5px 0 0', fontSize: '12px', color: '#64748b', lineHeight: 1.4 }}>
+                    <strong style={{ color: '#475569' }}>Mobile:</strong> {actionCase.phone || 'N/A'} &nbsp;·&nbsp; <strong style={{ color: '#475569' }}>Under Section:</strong> {actionCase.underSection || 'N/A'}
                   </p>
                 </div>
 
                 {/* Only Close (X) button dismisses this section */}
                 <button
                   type="button"
-                  className="clear-search-btn"
                   onClick={() => setActionCase(null)}
                   title="Close Reminder Action Section"
-                  style={{ width: '28px', height: '28px', fontSize: '16px', background: '#f1f5f9', borderRadius: '50%' }}
+                  aria-label="Close Reminder Action Section"
+                  style={{
+                    width: '30px',
+                    height: '30px',
+                    flexShrink: 0,
+                    display: 'grid',
+                    placeItems: 'center',
+                    fontSize: '14px',
+                    fontWeight: '700',
+                    color: '#475569',
+                    background: '#f1f5f9',
+                    border: '1px solid #e2e8f0',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                  }}
                 >
                   ✕
                 </button>
@@ -1311,7 +1116,7 @@ export default function NextDateReminders() {
 
               {/* Quick Actions Row inside Reminder Section */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '10px' }}>
-                <div style={{ display: 'flex', gap: '8px' }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
                   <button
                     type="button"
                     className="btn-primary"
@@ -1827,22 +1632,53 @@ export default function NextDateReminders() {
           {/* Quick Reschedule Modal */}
           {rescheduleCase && (
             <div className="mgmt-modal-overlay" onClick={() => setRescheduleCase(null)}>
-              <div className="mgmt-modal-box" style={{ maxWidth: '440px', width: '90%' }} onClick={(e) => e.stopPropagation()}>
-                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '10px' }}>
-                  <h3 style={{ margin: 0, fontSize: '15px', fontWeight: '700' }}>
-                    Reschedule Appearance Date: {rescheduleCase.caseNumber}
+              <div
+                className="mgmt-modal-box"
+                style={{ maxWidth: '460px', width: '92%', padding: '20px 22px', borderRadius: '12px' }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className="mgmt-modal-header"
+                  style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}
+                >
+                  <h3 style={{ margin: 0, fontSize: '15.5px', fontWeight: '800', color: '#0f172a', display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <Calendar size={16} color="#7c3aed" />
+                    <span>
+                      Reschedule Appearance Date
+                      {rescheduleCase.caseNumber && rescheduleCase.caseNumber !== '—' ? ` (${rescheduleCase.caseNumber})` : ''}
+                    </span>
                   </h3>
-                  <button className="clear-search-btn" onClick={() => setRescheduleCase(null)}>✕</button>
+                  <button
+                    type="button"
+                    onClick={() => setRescheduleCase(null)}
+                    aria-label="Close modal"
+                    style={{
+                      width: '30px',
+                      height: '30px',
+                      flexShrink: 0,
+                      display: 'grid',
+                      placeItems: 'center',
+                      fontSize: '14px',
+                      fontWeight: '700',
+                      color: '#475569',
+                      background: '#f1f5f9',
+                      border: '1px solid #e2e8f0',
+                      borderRadius: '8px',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ✕
+                  </button>
                 </div>
 
-                <div style={{ background: '#f8fafc', padding: '10px', borderRadius: '6px', border: '1px solid #e2e8f0', margin: '12px 0', fontSize: '12px' }}>
-                  <div><b>Client:</b> {rescheduleCase.clientName} ({rescheduleCase.phone})</div>
-                  <div><b>Court:</b> {rescheduleCase.courtName}</div>
-                  <div><b>Current Appearance Date:</b> {rescheduleCase.nextDate || 'None'}</div>
+                <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: '8px', border: '1px solid #e2e8f0', margin: '14px 0', fontSize: '12px', lineHeight: 1.65, color: '#334155' }}>
+                  <div><strong style={{ color: '#0f172a' }}>Client:</strong> {rescheduleCase.clientName || '—'} {rescheduleCase.phone ? `(${rescheduleCase.phone})` : ''}</div>
+                  <div><strong style={{ color: '#0f172a' }}>Court:</strong> {rescheduleCase.courtName || '—'}</div>
+                  <div><strong style={{ color: '#0f172a' }}>Current Appearance Date:</strong> <span style={{ color: '#7c3aed', fontWeight: '700' }}>{rescheduleCase.nextDate || 'None'}</span></div>
                 </div>
 
                 <form onSubmit={handleSaveReschedule}>
-                  <div className="form-field" style={{ marginBottom: '10px' }}>
+                  <div className="form-field" style={{ marginBottom: '12px' }}>
                     <label className="field-lbl">New Appearance Date <span className="req">*</span></label>
                     <input
                       type="date"
@@ -1854,7 +1690,7 @@ export default function NextDateReminders() {
                     />
                   </div>
 
-                  <div className="form-field" style={{ marginBottom: '14px' }}>
+                  <div className="form-field" style={{ marginBottom: '16px' }}>
                     <label className="field-lbl">Hearing Stage / Purpose</label>
                     <input
                       type="text"
@@ -1865,7 +1701,7 @@ export default function NextDateReminders() {
                     />
                   </div>
 
-                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
                     <button type="button" className="btn-secondary" onClick={() => setRescheduleCase(null)}>Cancel</button>
                     <button type="submit" className="btn-primary" style={{ background: '#7c3aed', borderColor: '#6d28d9' }}>
                       Update Appearance Date
