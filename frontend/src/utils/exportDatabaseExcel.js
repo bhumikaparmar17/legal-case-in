@@ -2,7 +2,8 @@ import * as XLSXModule from 'xlsx-js-style'
 import { api } from '../services/api.js'
 import {
   getClients, getCases, getReminders, getBills, getPayments,
-  getConsultancyFees, getExpenseHeads, getExpenses, getWaitingList, getAnnouncements
+  getConsultancyFees, getExpenseHeads, getExpenses, getWaitingList, getAnnouncements,
+  getExtraBriefs, getDocuments
 } from '../services/storageService.js'
 
 const XLSX = XLSXModule?.utils ? XLSXModule : (XLSXModule?.default || XLSXModule)
@@ -83,7 +84,7 @@ function downloadSingleSheet(rows, headers, sheetName, filePrefix) {
 
 async function prepareClientMasterSheet() {
   let clients = await api.getClients().catch(() => null)
-  if (!Array.isArray(clients) || clients.length === 0) clients = getClients()
+  if (!Array.isArray(clients)) clients = getClients()
 
   const headers = [
     'Client ID', 'Client Name', 'Relation (S/O)', 'Address', 'Phone No',
@@ -118,7 +119,7 @@ async function prepareClientMasterSheet() {
 
 async function prepareCaseMasterSheet() {
   let cases = await api.getCases().catch(() => null)
-  if (!Array.isArray(cases) || cases.length === 0) cases = getCases()
+  if (!Array.isArray(cases)) cases = getCases()
 
   const headers = [
     'Case ID', 'Client ID', 'Client Name', 'Case No', 'PS Case No', 'Court Name',
@@ -150,11 +151,11 @@ async function prepareCaseMasterSheet() {
 
 async function prepareAppearanceDatesSheet() {
   let reminders = await api.getReminders().catch(() => null)
-  if (!Array.isArray(reminders) || reminders.length === 0) reminders = getReminders()
+  if (!Array.isArray(reminders)) reminders = getReminders()
 
   const headers = [
     'Schedule ID', 'Case ID', 'Case No', 'Client Name', 'Phone No',
-    'Next Date', 'For / Purpose', 'Court Name', 'PP Name', 'Notes / Other Ac', 'Status',
+    'Next Date', 'For / Purpose', 'Court Name', 'PP Name', 'Notes / Other Ac', 'Outsider', 'Status',
   ]
   const rows = (reminders || []).map((r) => ({
     'Schedule ID': r.id || '',
@@ -167,6 +168,7 @@ async function prepareAppearanceDatesSheet() {
     'Court Name': r.courtName || '',
     'PP Name': r.ppName || '',
     'Notes / Other Ac': r.otherAc || r.notes || '',
+    'Outsider': r.isOutsider ? 'Yes' : 'No',
     'Status': r.status || 'Active',
   }))
 
@@ -175,7 +177,7 @@ async function prepareAppearanceDatesSheet() {
 
 async function prepareBillsSheet() {
   let bills = await api.getBills().catch(() => null)
-  if (!Array.isArray(bills) || bills.length === 0) bills = getBills()
+  if (!Array.isArray(bills)) bills = getBills()
 
   const headers = [
     'Bill ID', 'Bill No', 'Client ID', 'Client Name', 'Billing Date', 'Amount', 'Details',
@@ -195,7 +197,7 @@ async function prepareBillsSheet() {
 
 async function preparePaymentsSheet() {
   let payments = await api.getPayments().catch(() => null)
-  if (!Array.isArray(payments) || payments.length === 0) payments = getPayments()
+  if (!Array.isArray(payments)) payments = getPayments()
 
   const headers = [
     'Payment ID', 'Receipt No', 'Client ID', 'Client Name', 'Payment Date',
@@ -217,11 +219,11 @@ async function preparePaymentsSheet() {
 
 async function prepareConsultancyFeesSheet() {
   let fees = await api.getConsultancyFees().catch(() => null)
-  if (!Array.isArray(fees) || fees.length === 0) fees = getConsultancyFees()
+  if (!Array.isArray(fees)) fees = getConsultancyFees()
 
   const headers = [
     'Fee ID', 'Receipt No', 'Client Name', 'Phone No', 'Consultation Date',
-    'Amount', 'Payment Mode', 'Remarks',
+    'Status', 'Amount', 'Payment Mode', 'Remarks',
   ]
   const rows = (fees || []).map((f) => ({
     'Fee ID': f.id || '',
@@ -229,6 +231,7 @@ async function prepareConsultancyFeesSheet() {
     'Client Name': f.clientName || '',
     'Phone No': f.phone || '',
     'Consultation Date': f.consultationDate || f.date || '',
+    'Status': f.status || (Number(f.amount || 0) > 0 ? 'Paid' : 'Pending'),
     'Amount': Number(f.amount || 0),
     'Payment Mode': f.paymentMode || '',
     'Remarks': f.remarks || '',
@@ -239,7 +242,7 @@ async function prepareConsultancyFeesSheet() {
 
 async function prepareExpenseHeadsSheet() {
   let heads = await api.getExpenseHeads().catch(() => null)
-  if (!Array.isArray(heads) || heads.length === 0) heads = getExpenseHeads()
+  if (!Array.isArray(heads)) heads = getExpenseHeads()
 
   const headers = ['Head ID', 'Expense Head']
   const rows = (heads || []).map((h) => ({
@@ -252,7 +255,7 @@ async function prepareExpenseHeadsSheet() {
 
 async function prepareExpensesSheet() {
   let expenses = await api.getExpenses().catch(() => null)
-  if (!Array.isArray(expenses) || expenses.length === 0) expenses = getExpenses()
+  if (!Array.isArray(expenses)) expenses = getExpenses()
 
   const headers = [
     'Expense ID', 'Head ID', 'Head Name', 'Paid To', 'Expense Date',
@@ -273,11 +276,11 @@ async function prepareExpensesSheet() {
 
 async function prepareWaitingListSheet() {
   let list = await api.getWaitingList().catch(() => null)
-  if (!Array.isArray(list) || list.length === 0) list = getWaitingList()
+  if (!Array.isArray(list)) list = getWaitingList()
 
   const headers = [
     'Queue ID', 'Client Name', 'Phone No', 'Address / Purpose', 'Queue Date',
-    'Time Slot', 'Consultancy Type', 'Consultancy Fee', 'Status',
+    'Time Slot', 'Consultancy Type', 'Consultancy Fee', 'Registered By', 'Status',
   ]
   const rows = (list || []).map((w) => ({
     'Queue ID': w.id || '',
@@ -288,6 +291,7 @@ async function prepareWaitingListSheet() {
     'Time Slot': w.timeSlot || '',
     'Consultancy Type': w.consultancyType || 'Conference',
     'Consultancy Fee': Number(w.consultancyFee ?? w.fee ?? 0) || 0,
+    'Registered By': w.staffName || w.registeredBy || '',
     'Status': w.status || 'Waiting',
   }))
 
@@ -296,7 +300,7 @@ async function prepareWaitingListSheet() {
 
 async function prepareAnnouncementsSheet() {
   let notices = await api.getAnnouncements().catch(() => null)
-  if (!Array.isArray(notices) || notices.length === 0) notices = getAnnouncements()
+  if (!Array.isArray(notices)) notices = getAnnouncements()
 
   const headers = [
     'Notice ID', 'Headline', 'Message', 'Category', 'Priority', 'Notice Date', 'Active',
@@ -312,6 +316,52 @@ async function prepareAnnouncementsSheet() {
   }))
 
   return { sheetName: 'TV Announcements', filePrefix: 'TV_Announcements', headers, rows }
+}
+
+async function prepareExtraBriefsSheet() {
+  let briefs = await api.getExtraBriefs().catch(() => null)
+  if (!Array.isArray(briefs)) briefs = getExtraBriefs()
+
+  const headers = [
+    'Brief ID', 'ID Number', 'Client Name', 'Advocate / Law Clerk',
+    'Court Name', 'Case Number', 'Brief Date', 'Evidence Details', 'Remarks',
+  ]
+  const rows = (briefs || []).map((b) => ({
+    'Brief ID': b.id || '',
+    'ID Number': b.idNumber || '',
+    'Client Name': b.clientName || '',
+    'Advocate / Law Clerk': b.advocateLawClerk || '',
+    'Court Name': b.courtName || '',
+    'Case Number': b.caseNumber || '',
+    'Brief Date': b.date || '',
+    'Evidence Details': b.evidenceDetails || '',
+    'Remarks': b.remarks || '',
+  }))
+
+  return { sheetName: 'Extra Briefs', filePrefix: 'Extra_Briefs', headers, rows }
+}
+
+async function prepareDocumentsSheet() {
+  let docs = await api.getDocuments().catch(() => null)
+  if (!Array.isArray(docs)) docs = getDocuments()
+
+  const headers = [
+    'Document ID', 'Associated ID', 'ID Type', 'Client Name', 'Title',
+    'Category', 'File Name', 'Upload Date', 'Notes',
+  ]
+  const rows = (docs || []).map((d) => ({
+    'Document ID': d.id || '',
+    'Associated ID': d.associatedId || d.idNumber || '',
+    'ID Type': d.idType || '',
+    'Client Name': d.clientName || '',
+    'Title': d.title || d.documentTitle || '',
+    'Category': d.category || '',
+    'File Name': d.fileName || '',
+    'Upload Date': d.uploadDate || d.date || '',
+    'Notes': d.notes || d.remarks || '',
+  }))
+
+  return { sheetName: 'Documents', filePrefix: 'Documents', headers, rows }
 }
 
 export async function downloadClientMasterExcel() {
@@ -364,9 +414,19 @@ export async function downloadAnnouncementsExcel() {
   return downloadSingleSheet(rows, headers, sheetName, filePrefix)
 }
 
+export async function downloadExtraBriefsExcel() {
+  const { rows, headers, sheetName, filePrefix } = await prepareExtraBriefsSheet()
+  return downloadSingleSheet(rows, headers, sheetName, filePrefix)
+}
+
+export async function downloadDocumentsExcel() {
+  const { rows, headers, sheetName, filePrefix } = await prepareDocumentsSheet()
+  return downloadSingleSheet(rows, headers, sheetName, filePrefix)
+}
+
 /**
- * Complete Data Backup: fetches & builds all 10 tables sequentially one by one
- * into 10 separate named sheets inside a single .xlsx workbook.
+ * Complete Data Backup: fetches & builds all 12 tables sequentially one by one
+ * into 12 separate named sheets inside a single .xlsx workbook.
  */
 export async function downloadCompleteDatabaseExcel() {
   const preparers = [
@@ -380,6 +440,8 @@ export async function downloadCompleteDatabaseExcel() {
     prepareExpenseHeadsSheet,
     prepareWaitingListSheet,
     prepareAnnouncementsSheet,
+    prepareExtraBriefsSheet,
+    prepareDocumentsSheet,
   ]
 
   const workbook = XLSX.utils.book_new()

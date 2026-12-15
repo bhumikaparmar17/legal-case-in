@@ -1379,6 +1379,19 @@ export function getReminders() {
   return readStorage(REMINDERS_KEY, SEED_REMINDERS)
 }
 
+const pendingReminderCreates = new Map()
+const resolvedReminderIds = new Map()
+
+async function resolveReminderServerId(id) {
+  const key = String(id)
+  if (resolvedReminderIds.has(key)) return resolvedReminderIds.get(key)
+  if (pendingReminderCreates.has(key)) {
+    const serverId = await pendingReminderCreates.get(key)
+    if (serverId) return serverId
+  }
+  return key
+}
+
 export function saveReminder(reminderData) {
   const reminders = getReminders()
   let maxNum = 7000
@@ -1391,29 +1404,48 @@ export function saveReminder(reminderData) {
   })
   const newId = `REM-${maxNum + 1}`
 
+  const isOutsiderFlag = Boolean(reminderData.isOutsider)
   const newReminder = {
     ...reminderData,
     id: newId,
+    caseId: isOutsiderFlag ? '' : (reminderData.caseId || ''),
+    clientId: isOutsiderFlag ? '' : (reminderData.clientId || ''),
+    isOutsider: isOutsiderFlag,
     status: reminderData.status || 'Pending',
     createdAt: new Date().toISOString(),
   }
 
   const updated = [newReminder, ...reminders]
   writeStorage(REMINDERS_KEY, updated)
-  api.createReminder({
+  const createPromise = api.createReminder({
     ...reminderData,
+    isOutsider: isOutsiderFlag,
     nextDate: reminderData.date || reminderData.nextDate,
     for: reminderData.reasons || reminderData.for,
   }).then((res) => {
     if (res && res.id) {
+      const realId = String(res.id)
+      resolvedReminderIds.set(newId, realId)
       const current = getReminders()
       const idx = current.findIndex((r) => r.id === newId)
       if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
+        current[idx] = {
+          ...current[idx],
+          id: realId,
+          isOutsider: Boolean(res.isOutsider ?? isOutsiderFlag),
+        }
         writeStorage(REMINDERS_KEY, current)
       }
+      return realId
     }
-  }).catch((e) => console.warn('MySQL saveReminder sync:', e.message))
+    return null
+  }).catch((e) => {
+    console.warn('MySQL saveReminder sync:', e.message)
+    return null
+  }).finally(() => {
+    pendingReminderCreates.delete(newId)
+  })
+  pendingReminderCreates.set(newId, createPromise)
   return newReminder
 }
 
@@ -1424,11 +1456,13 @@ export function updateReminder(id, reminderData) {
 
   reminders[idx] = { ...reminders[idx], ...reminderData, id, updatedAt: new Date().toISOString() }
   writeStorage(REMINDERS_KEY, reminders)
-  api.updateReminder(id, {
-    ...reminderData,
-    nextDate: reminderData.date || reminderData.nextDate,
-    for: reminderData.reasons || reminderData.for,
-  }).catch((e) => console.warn('MySQL updateReminder sync:', e.message))
+  resolveReminderServerId(id).then((serverId) =>
+    api.updateReminder(serverId, {
+      ...reminderData,
+      nextDate: reminderData.date || reminderData.nextDate,
+      for: reminderData.reasons || reminderData.for,
+    })
+  ).catch((e) => console.warn('MySQL updateReminder sync:', e.message))
   return reminders[idx]
 }
 
@@ -1436,7 +1470,8 @@ export function deleteReminder(id) {
   const reminders = getReminders()
   const filtered = reminders.filter((r) => String(r.id).toLowerCase() !== String(id).toLowerCase())
   writeStorage(REMINDERS_KEY, filtered)
-  api.deleteReminder(id).catch((e) => console.warn('MySQL deleteReminder sync:', e.message))
+  resolveReminderServerId(id).then((serverId) => api.deleteReminder(serverId))
+    .catch((e) => console.warn('MySQL deleteReminder sync:', e.message))
   return true
 }
 
@@ -1533,7 +1568,7 @@ export function getWaitingList() {
   })
 }
 
-export function saveWaitingListEntry(entryData) {
+export function saveWaitingListEntry(entryData, onSyncError) {
   const list = getWaitingList()
   let maxNum = 9000
   list.forEach((w) => {
@@ -1546,11 +1581,14 @@ export function saveWaitingListEntry(entryData) {
   const newId = `WL-${maxNum + 1}`
 
   const feeVal = Number(entryData.consultancyFee ?? entryData.fee ?? 0) || 0
+  const staffVal = String(entryData.staffName ?? entryData.registeredBy ?? '').trim()
   const newEntry = {
     consultancyType: entryData.consultancyType || 'Conference',
     ...entryData,
     consultancyFee: feeVal,
     fee: feeVal,
+    staffName: staffVal,
+    registeredBy: staffVal,
     id: newId,
     status: entryData.status || 'Waiting',
     date: entryData.date || new Date().toISOString().split('T')[0],
@@ -1559,7 +1597,7 @@ export function saveWaitingListEntry(entryData) {
 
   const updated = [...list, newEntry]
   writeStorage(WAITING_LIST_KEY, updated)
-  api.createWaitingListEntry({ ...entryData, consultancyFee: feeVal }).then((res) => {
+  api.createWaitingListEntry({ ...entryData, consultancyFee: feeVal, staffName: staffVal }).then((res) => {
     if (res && res.id) {
       const current = getWaitingList()
       const idx = current.findIndex((w) => w.id === newId)
@@ -1568,7 +1606,18 @@ export function saveWaitingListEntry(entryData) {
         writeStorage(WAITING_LIST_KEY, current)
       }
     }
-  }).catch((e) => console.warn('MySQL saveWaitingListEntry sync:', e.message))
+  }).catch((e) => {
+    const msg = String(e.message || '')
+    if (msg.toLowerCase().includes('already registered')) {
+      const current = getWaitingList().filter((w) => w.id !== newId)
+      writeStorage(WAITING_LIST_KEY, current)
+      if (typeof onSyncError === 'function') {
+        onSyncError(msg)
+      }
+    } else {
+      console.warn('MySQL saveWaitingListEntry sync:', msg)
+    }
+  })
   return newEntry
 }
 
@@ -1583,9 +1632,15 @@ export function updateWaitingListEntry(id, entryData) {
         fee: Number(entryData.consultancyFee ?? entryData.fee ?? 0) || 0,
       }
     : {}
-  list[idx] = { ...list[idx], ...entryData, ...feePatch, id, updatedAt: new Date().toISOString() }
+  const staffPatch = (entryData.staffName !== undefined || entryData.registeredBy !== undefined)
+    ? {
+        staffName: String(entryData.staffName ?? entryData.registeredBy ?? '').trim(),
+        registeredBy: String(entryData.staffName ?? entryData.registeredBy ?? '').trim(),
+      }
+    : {}
+  list[idx] = { ...list[idx], ...entryData, ...feePatch, ...staffPatch, id, updatedAt: new Date().toISOString() }
   writeStorage(WAITING_LIST_KEY, list)
-  api.updateWaitingListEntry(id, { ...entryData, ...feePatch }).catch((e) => console.warn('MySQL updateWaitingListEntry sync:', e.message))
+  api.updateWaitingListEntry(id, { ...entryData, ...feePatch, ...staffPatch }).catch((e) => console.warn('MySQL updateWaitingListEntry sync:', e.message))
   return list[idx]
 }
 

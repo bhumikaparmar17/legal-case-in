@@ -40,15 +40,23 @@ export default function WaitingList() {
   }
   const [noticeForm, setNoticeForm] = useState(initialNoticeForm)
 
+  const getCurrentTimeSlot = () =>
+    new Date().toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+
   const initialForm = {
     clientName: '',
     address: '',
     phone: '',
     date: new Date().toISOString().split('T')[0],
-    timeSlot: '11:00 AM',
+    timeSlot: getCurrentTimeSlot(),
     status: 'Waiting',
     consultancyType: 'Conference',
     consultancyFee: '',
+    staffName: '',
     notes: '',
   }
   const [formData, setFormData] = useState(initialForm)
@@ -133,7 +141,11 @@ export default function WaitingList() {
 
   const handleOpenAdd = () => {
     setEditingItem(null)
-    setFormData(initialForm)
+    setFormData({
+      ...initialForm,
+      date: new Date().toISOString().split('T')[0],
+      timeSlot: getCurrentTimeSlot(),
+    })
     setClientSearchQuery('')
     setShowClientDropdown(false)
     setShowModal(true)
@@ -148,14 +160,29 @@ export default function WaitingList() {
       address: item.address || item.purpose || '',
       phone: item.phone || item.phoneNo || item.mobile || '',
       date: item.date || '',
-      timeSlot: item.timeSlot || '11:00 AM',
+      timeSlot: item.timeSlot || getCurrentTimeSlot(),
       status: item.status || 'Waiting',
       consultancyType: item.consultancyType || 'Conference',
       consultancyFee: Number(item.consultancyFee ?? item.fee ?? 0) > 0 ? String(item.consultancyFee ?? item.fee) : '',
+      staffName: item.staffName || item.registeredBy || '',
       notes: item.notes || '',
     })
     setShowModal(true)
   }
+
+  const sameDayDuplicate = (() => {
+    const nameKey = String(formData.clientName || '').trim().toLowerCase()
+    const phoneKey = String(formData.phone || '').replace(/\D/g, '').slice(-10)
+    const dateKey = String(formData.date || '').trim()
+    if (!showModal || !nameKey || phoneKey.length < 10 || !dateKey) return null
+    return list.find((w) => {
+      if (editingItem && String(w.id) === String(editingItem.id)) return false
+      const wDate = String(w.date || w.queueDate || '').trim()
+      const wName = String(w.clientName || w.name || '').trim().toLowerCase()
+      const wPhone = String(w.phone || w.phoneNo || w.mobile || '').replace(/\D/g, '').slice(-10)
+      return wDate === dateKey && wName === nameKey && wPhone === phoneKey
+    }) || null
+  })()
 
   const handleSave = (e) => {
     e.preventDefault()
@@ -166,6 +193,16 @@ export default function WaitingList() {
     const phoneDigits = String(formData.phone || '').replace(/\D/g, '')
     if (!formData.phone.trim() || phoneDigits.length < 10) {
       showToast('error', 'Valid 10-digit Mobile Number is required.')
+      return
+    }
+    if (sameDayDuplicate) {
+      const byStaff = sameDayDuplicate.staffName || sameDayDuplicate.registeredBy
+      const details = [
+        sameDayDuplicate.timeSlot ? `Slot: ${sameDayDuplicate.timeSlot}` : null,
+        byStaff ? `Registered by: ${byStaff}` : null,
+        sameDayDuplicate.status ? `Status: ${sameDayDuplicate.status}` : null,
+      ].filter(Boolean).join(', ')
+      showToast('error', `Client "${sameDayDuplicate.clientName || formData.clientName}" is already registered for ${formData.date}${details ? ` (${details})` : ''}.`)
       return
     }
 
@@ -197,7 +234,9 @@ export default function WaitingList() {
         }
         showToast('success', `Updated entry for ${formData.clientName}!`)
       } else {
-        saveWaitingListEntry(payload)
+        saveWaitingListEntry(payload, (errMsg) => {
+          showToast('error', errMsg)
+        })
         showToast('success', `Added ${formData.clientName} to Waiting List!`)
       }
       setShowModal(false)
@@ -374,13 +413,14 @@ export default function WaitingList() {
                     <th style={{ width: '140px' }}>DATE / TIME SLOT</th>
                     <th style={{ width: '160px' }}>CONSULTANCY TYPE</th>
                     <th style={{ width: '130px' }}>STATUS</th>
+                    <th style={{ width: '145px' }}>REGISTERED BY</th>
                     <th style={{ width: '80px', textAlign: 'center' }}>ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredList.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="empty-table-cell">
+                      <td colSpan={9} className="empty-table-cell">
                         <CheckCircle2 size={20} color="#16a34a" style={{ margin: '0 auto 6px', display: 'block' }} />
                         <span>No clients currently in the waiting list queue.</span>
                       </td>
@@ -466,6 +506,11 @@ export default function WaitingList() {
                             <option value="Completed">Completed</option>
                             <option value="Cancelled">Cancelled</option>
                           </select>
+                        </td>
+                        <td>
+                          <span style={{ fontSize: '12px', fontWeight: '600', color: (w.staffName || w.registeredBy) ? '#0f172a' : '#94a3b8' }}>
+                            {w.staffName || w.registeredBy || '—'}
+                          </span>
                         </td>
                         <td style={{ textAlign: 'center' }}>
                           <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }}>
@@ -622,6 +667,28 @@ export default function WaitingList() {
                       required
                       autoFocus
                     />
+                    {sameDayDuplicate && (
+                      <div
+                        style={{
+                          marginTop: '6px',
+                          padding: '7px 10px',
+                          borderRadius: '6px',
+                          background: '#fef2f2',
+                          border: '1px solid #fecaca',
+                          color: '#b91c1c',
+                          fontSize: '12px',
+                          fontWeight: '600',
+                          lineHeight: 1.4,
+                        }}
+                      >
+                        Already registered for {formData.date}
+                        {sameDayDuplicate.timeSlot ? ` · Slot: ${sameDayDuplicate.timeSlot}` : ''}
+                        {(sameDayDuplicate.staffName || sameDayDuplicate.registeredBy)
+                          ? ` · Registered by: ${sameDayDuplicate.staffName || sameDayDuplicate.registeredBy}`
+                          : ''}
+                        {sameDayDuplicate.status ? ` · Status: ${sameDayDuplicate.status}` : ''}
+                      </div>
+                    )}
                   </div>
 
                   <div className="form-field" style={{ marginBottom: '10px' }}>
@@ -663,13 +730,33 @@ export default function WaitingList() {
                   <div className="form-row-2" style={{ marginBottom: '10px' }}>
                     <div className="form-field">
                       <label className="field-lbl">Time Slot</label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        value={formData.timeSlot}
-                        onChange={(e) => setFormData((p) => ({ ...p, timeSlot: e.target.value }))}
-                        placeholder="e.g. 11:30 AM"
-                      />
+                      <div style={{ display: 'flex', gap: '6px' }}>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={formData.timeSlot}
+                          onChange={(e) => setFormData((p) => ({ ...p, timeSlot: e.target.value }))}
+                          placeholder="e.g. 11:30 AM"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setFormData((p) => ({ ...p, timeSlot: getCurrentTimeSlot() }))}
+                          title="Set current real time"
+                          style={{
+                            padding: '0 10px',
+                            borderRadius: '7px',
+                            border: '1px solid #cbd5e1',
+                            background: '#f8fafc',
+                            color: '#334155',
+                            fontSize: '11.5px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            flexShrink: 0,
+                          }}
+                        >
+                          Now
+                        </button>
+                      </div>
                     </div>
                     <div className="form-field">
                       <label className="field-lbl">Status</label>
@@ -711,6 +798,55 @@ export default function WaitingList() {
                         <option value="Emergency">🚨 Emergency Consultancy (Priority Urgent Queue)</option>
                       </select>
                     </div>
+                  </div>
+
+                  <div className="form-field" style={{ marginBottom: '14px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px', gap: '8px', flexWrap: 'wrap' }}>
+                      <label className="field-lbl" style={{ marginBottom: 0 }}>
+                        Registered By (Assistant Name / Advocate Name)
+                      </label>
+                      <div style={{ display: 'inline-flex', gap: '6px' }}>
+                        <button
+                          type="button"
+                          onClick={() => setFormData((p) => ({ ...p, staffName: 'Assistant' }))}
+                          style={{
+                            padding: '3px 9px',
+                            borderRadius: '6px',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            border: formData.staffName === 'Assistant' ? '1px solid #0d9488' : '1px solid #cbd5e1',
+                            background: formData.staffName === 'Assistant' ? '#f0fdfa' : '#ffffff',
+                            color: formData.staffName === 'Assistant' ? '#0f766e' : '#334155',
+                          }}
+                        >
+                          Assistant
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setFormData((p) => ({ ...p, staffName: OFFICE.name || 'Advocate' }))}
+                          style={{
+                            padding: '3px 9px',
+                            borderRadius: '6px',
+                            fontSize: '11px',
+                            fontWeight: '700',
+                            cursor: 'pointer',
+                            border: formData.staffName === (OFFICE.name || 'Advocate') ? '1px solid #d97706' : '1px solid #cbd5e1',
+                            background: formData.staffName === (OFFICE.name || 'Advocate') ? '#fffbeb' : '#ffffff',
+                            color: formData.staffName === (OFFICE.name || 'Advocate') ? '#b45309' : '#334155',
+                          }}
+                        >
+                          Advocate
+                        </button>
+                      </div>
+                    </div>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={formData.staffName}
+                      onChange={(e) => setFormData((p) => ({ ...p, staffName: e.target.value }))}
+                      placeholder="Enter assistant name or advocate name..."
+                    />
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px', marginTop: '6px' }}>

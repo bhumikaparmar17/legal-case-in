@@ -585,6 +585,25 @@
   font-weight: 600;
 }
 
+.tv-item-row.in-consultation {
+  background: rgba(16, 185, 129, 0.14) !important;
+  border-color: rgba(52, 211, 153, 0.55) !important;
+  border-left: 6px solid #22c55e !important;
+  box-shadow: 0 0 18px rgba(34, 197, 94, 0.18);
+}
+
+.tv-item-row.in-consultation .tv-client-title {
+  font-size: clamp(25px, 2.25vw, 36px);
+  font-weight: 900;
+  color: #4ade80;
+}
+
+.tv-item-row.in-consultation .tv-item-indicator {
+  color: #4ade80 !important;
+  font-size: clamp(12px, 0.95vw, 14px);
+  font-weight: 800;
+}
+
 /* Empty State / Welcome Screen when both queues are empty */
 .tv-both-empty-card {
   grid-column: 1 / -1;

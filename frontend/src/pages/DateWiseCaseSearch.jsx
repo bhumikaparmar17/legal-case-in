@@ -537,9 +537,12 @@ export default function DateWiseCaseSearch() {
             ANUPAM MAITY
           </div>
           <div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a', marginTop: '8px', letterSpacing: '0.35px', lineHeight: 1.4 }}>
-            ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION · CONTAI :: PURBA MEDINIPUR
+            ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION
           </div>
-          <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#0f172a', marginTop: '7px', letterSpacing: '0.4px', lineHeight: 1.35 }}>
+          <div style={{ fontSize: '11.5px', fontWeight: '800', color: '#0f172a', marginTop: '3px', letterSpacing: '0.35px', lineHeight: 1.35 }}>
+            CONTAI :: PURBA MEDINIPUR
+          </div>
+          <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#0f172a', marginTop: '5px', letterSpacing: '0.4px', lineHeight: 1.35 }}>
             PHONE NO: {OFFICE.phone}
           </div>
         </div>
@@ -697,7 +700,7 @@ export default function DateWiseCaseSearch() {
                   >
                     {rec.clientId && rec.clientId !== '—' ? `ID no. ${rec.clientId}` : '—'}
                   </span>
-                  <span style={{ fontWeight: '700', lineHeight: '1.25' }}>
+                  <span style={{ fontSize: '12.5px', fontWeight: '900', lineHeight: '1.25', color: '#0f172a' }}>
                     {rec.clientName || '—'}
                   </span>
                 </div>

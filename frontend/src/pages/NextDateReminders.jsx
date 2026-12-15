@@ -1,17 +1,17 @@
-import { useState, useEffect, useRef, useMemo } from 'react'
+import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   CalendarClock, Calendar, MessageSquare, Send, CheckCircle2,
   AlertCircle, ArrowLeft, ChevronRight, Search, Phone, User,
   Building2, Hash, Copy, Check, Clock, AlertTriangle, Printer,
-  Plus, Edit3, Trash2, RefreshCw, X, Save, RotateCcw, Scale, FileText, ChevronDown, Upload
+  Plus, Edit3, Trash2, RefreshCw, X, Save, RotateCcw, Scale, FileText, ChevronDown, ChevronUp, History, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getCases, getClients, saveCase, updateCase, deleteCase,
-  getReminders, saveAppearance, onStorageUpdate
+  getReminders, getAppearances, saveAppearance, onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -22,6 +22,8 @@ export default function NextDateReminders() {
   const [cases, setCases] = useState(() => getCases())
   const [clients, setClients] = useState(() => getClients())
   const [reminders, setReminders] = useState(() => getReminders())
+  const [appearances, setAppearances] = useState(() => getAppearances())
+  const [expandedHistoryCaseId, setExpandedHistoryCaseId] = useState(null)
   const [activeFilter, setActiveFilter] = useState('all') // 'today' | 'upcoming' | 'overdue' | 'all'
   const selectFilterAndScroll = (filter) => {
     setActiveFilter(filter)
@@ -34,7 +36,7 @@ export default function NextDateReminders() {
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [showImportModal, setShowImportModal] = useState(false)
   const [currentPage, setCurrentPage] = useState(1)
-  const [pageSize, setPageSize] = useState(50)
+  const [pageSize, setPageSize] = useState(25)
   const [toast, setToast] = useState(null)
   const [copiedId, setCopiedId] = useState(null)
 
@@ -101,6 +103,7 @@ export default function NextDateReminders() {
       setCases(getCases())
       setClients(getClients())
       setReminders(getReminders())
+      setAppearances(getAppearances())
     })
   }, [])
 
@@ -132,6 +135,81 @@ export default function NextDateReminders() {
     if (activeFilter === 'overdue') return overdueCases
     return cases
   }, [activeFilter, todayCases, upcomingCases, overdueCases, cases])
+
+  // Build case-wise previous hearing history map from MySQL casenext (reminders) + local appearances
+  const caseHistoryMap = useMemo(() => {
+    const byCase = new Map()
+    const addRecord = (caseIdRaw, rec) => {
+      const cid = String(caseIdRaw || '').trim()
+      const date = String(rec.date || '').trim()
+      if (!cid || !date) return
+      if (!byCase.has(cid)) byCase.set(cid, new Map())
+      const dateMap = byCase.get(cid)
+      const existing = dateMap.get(date)
+      const purpose = String(rec.purpose || '').trim()
+      const courtName = String(rec.courtName || '').trim()
+      const ppName = String(rec.ppName || '').trim()
+      const notes = String(rec.notes || '').trim()
+
+      if (!existing) {
+        dateMap.set(date, {
+          date,
+          purpose: purpose || 'Court appearance',
+          courtName,
+          ppName,
+          notes,
+        })
+      } else {
+        // Merge non-empty details if duplicate date exists
+        dateMap.set(date, {
+          date,
+          purpose:
+            existing.purpose && existing.purpose !== 'Court appearance'
+              ? existing.purpose
+              : purpose || existing.purpose || 'Court appearance',
+          courtName: existing.courtName || courtName,
+          ppName: existing.ppName || ppName,
+          notes: existing.notes || notes,
+        })
+      }
+    }
+
+    reminders.forEach((r) => {
+      addRecord(r.caseId, {
+        date: r.nextDate || r.hearingDate || r.date,
+        purpose: r.for || r.stage || r.reasons || r.purpose,
+        courtName: r.courtName,
+        ppName: r.ppName,
+        notes: r.notes || r.otherAc,
+      })
+    })
+
+    appearances.forEach((a) => {
+      addRecord(a.caseId, {
+        date: a.appearanceDate || a.nextDate,
+        purpose: a.purpose || a.for,
+        courtName: a.courtName,
+        ppName: a.ppName,
+        notes: a.notes || a.otherCaseNumber,
+      })
+    })
+
+    const result = {}
+    cases.forEach((cs) => {
+      const cid = String(cs.id || '').trim()
+      if (!cid) return
+      const dateMap = byCase.get(cid)
+      if (!dateMap) {
+        result[cid] = []
+        return
+      }
+      const currentNext = String(cs.nextDate || '').trim()
+      result[cid] = Array.from(dateMap.values())
+        .filter((entry) => entry.date !== currentNext)
+        .sort((a, b) => b.date.localeCompare(a.date))
+    })
+    return result
+  }, [cases, reminders, appearances])
 
   const matchesSearchQuery = (c, q, mode) => {
     if (!q) return true
@@ -216,10 +294,45 @@ export default function NextDateReminders() {
     }
 
     try {
+      const prevDate = rescheduleCase.nextDate
+      const prevPurpose = rescheduleCase.purpose
       const updated = updateCase(rescheduleCase.id, {
         nextDate: newNextDate,
         purpose: newPurpose || rescheduleCase.purpose,
       })
+      setCases(getCases())
+      setReminders((prev) => {
+        const nextList = [...prev]
+        const cid = String(rescheduleCase.id)
+        if (prevDate && !nextList.some((r) => String(r.caseId) === cid && r.nextDate === prevDate)) {
+          nextList.push({
+            id: `local-prev-${cid}-${prevDate}`,
+            caseId: cid,
+            nextDate: prevDate,
+            for: prevPurpose || 'Court appearance',
+            courtName: rescheduleCase.courtName || '',
+            ppName: rescheduleCase.ppName || '',
+            notes: rescheduleCase.notes || '',
+          })
+        }
+        if (newNextDate && !nextList.some((r) => String(r.caseId) === cid && r.nextDate === newNextDate)) {
+          nextList.push({
+            id: `local-next-${cid}-${newNextDate}`,
+            caseId: cid,
+            nextDate: newNextDate,
+            for: newPurpose || rescheduleCase.purpose || 'Court appearance',
+            courtName: rescheduleCase.courtName || '',
+            ppName: rescheduleCase.ppName || '',
+            notes: rescheduleCase.notes || '',
+          })
+        }
+        return nextList
+      })
+      setTimeout(() => {
+        api.getReminders().then((data) => {
+          if (Array.isArray(data)) setReminders(data)
+        }).catch(() => {})
+      }, 500)
       showToast('success', `Appearance date updated to ${newNextDate} for ${rescheduleCase.caseNumber}!`)
       setRescheduleCase(null)
       if (actionCase && actionCase.id === rescheduleCase.id) {
@@ -524,6 +637,12 @@ export default function NextDateReminders() {
       })
 
       setCases(getCases())
+      setAppearances(getAppearances())
+      setTimeout(() => {
+        api.getReminders().then((data) => {
+          if (Array.isArray(data)) setReminders(data)
+        }).catch(() => {})
+      }, 500)
       showToast('success', `Saved appearance entry for Case ${newEntryForm.caseNumber} on ${newEntryForm.nextDate}!`)
       setShowNewEntryModal(false)
       setNewEntryForm(initialNewEntryForm)
@@ -787,13 +906,13 @@ export default function NextDateReminders() {
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot pch-violet" />
-                <h3>Court Appearance Cause List &amp; Dispatch</h3>
+                <h3 style={{ fontSize: '16px', fontWeight: '700' }}>Court Appearance Cause List &amp; Dispatch</h3>
               </div>
               <span className="panel-count">{filteredCases.length} Dockets</span>
             </div>
 
             <div className="table-scroll-container">
-              <table className="mgmt-table">
+              <table className="mgmt-table case-next-entry-table">
                 <thead>
                   <tr>
                     <th style={{ width: '110px' }}>APPEARANCE DATE</th>
@@ -816,76 +935,153 @@ export default function NextDateReminders() {
                     paginatedCases.map((cs) => {
                       const isToday = cs.nextDate === todayStr
                       const isPast = cs.nextDate && cs.nextDate < todayStr
+                      const prevHistory = caseHistoryMap[String(cs.id)] || []
+                      const isHistoryExpanded = expandedHistoryCaseId === cs.id
                       return (
-                        <tr key={cs.id}>
-                          <td>
-                            <div className="hearing-date-badge" style={isToday ? { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' } : isPast ? { background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' } : {}}>
-                              <Calendar size={11} className="h-cal-ic" />
-                              <strong style={{ fontSize: '12px' }}>{cs.nextDate || 'Not Set'}</strong>
-                            </div>
-                            {isToday && <small style={{ color: '#1d4ed8', fontWeight: '700', display: 'block', fontSize: '10px' }}>TODAY</small>}
-                            {isPast && <small style={{ color: '#dc2626', fontWeight: '700', display: 'block', fontSize: '10px' }}>OVERDUE</small>}
-                          </td>
-                          <td>
-                            <strong className="primary-text">{cs.clientName}</strong>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
-                              <Phone size={10} color="#64748b" />
-                              <span style={{ fontSize: '11px', color: '#475569', fontWeight: '600' }}>{cs.phone || 'No phone'}</span>
-                            </div>
-                          </td>
-                          <td>
-                            <strong style={{ color: '#0f172a' }}>{cs.caseNumber}</strong>
-                            <small className="muted-subtext">{cs.courtName}</small>
-                          </td>
-                          <td>
-                            <span className="id-pill case-id">{cs.id}</span>
-                          </td>
-                          <td>
-                            <span style={{ fontSize: '12px', color: '#334155', fontWeight: '500' }}>
-                              {cs.purpose || 'Court appearance'}
-                            </span>
-                          </td>
-                          <td style={{ textAlign: 'center' }}>
-                            <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }}>
-                              <button
-                                type="button"
-                                className="btn-primary"
-                                style={{ padding: '3px 8px', fontSize: '11px', background: '#7c3aed', borderColor: '#6d28d9' }}
-                                onClick={() => handleOpenReminderAction(cs)}
-                                title="Open Reminder Action and Scroll Down"
-                              >
-                                Reminder Action
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-icon-subtle"
-                                style={{ padding: '4px 8px', background: '#dcfce7', border: '1px solid #86efac', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', borderRadius: '4px' }}
-                                onClick={() => handleSendWhatsApp(cs)}
-                                title="Open WhatsApp Notice"
-                              >
-                                <MessageSquare size={12} color="#16a34a" />
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-icon-subtle"
-                                style={{ padding: '4px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', borderRadius: '4px' }}
-                                onClick={() => handleCopyMessage(cs)}
-                                title="Copy Notice"
-                              >
-                                {copiedId === cs.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} color="#475569" />}
-                              </button>
-                              <button
-                                type="button"
-                                className="btn-icon-subtle"
-                                style={{ padding: '4px 6px', border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', borderRadius: '4px' }}
-                                onClick={() => handleOpenReschedule(cs)}
-                                title="Update Appearance Date"
-                              >
-                                <Calendar size={12} color="#7c3aed" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                        <Fragment key={cs.id}>
+                          <tr>
+                            <td>
+                              <div className="hearing-date-badge" style={isToday ? { background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' } : isPast ? { background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' } : {}}>
+                                <Calendar size={11} className="h-cal-ic" />
+                                <strong style={{ fontSize: '12px' }}>{cs.nextDate || 'Not Set'}</strong>
+                              </div>
+                              {isToday && <small style={{ color: '#1d4ed8', fontWeight: '700', display: 'block', fontSize: '10px' }}>TODAY</small>}
+                              {isPast && <small style={{ color: '#dc2626', fontWeight: '700', display: 'block', fontSize: '10px' }}>OVERDUE</small>}
+                              {prevHistory.length > 0 && (
+                                <div style={{ marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                                  <small style={{ color: '#64748b', fontSize: '10px', fontWeight: '600' }}>
+                                    Prev: {prevHistory[0].date}
+                                  </small>
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedHistoryCaseId(isHistoryExpanded ? null : cs.id)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '3px',
+                                      padding: '2px 6px',
+                                      fontSize: '10px',
+                                      fontWeight: '700',
+                                      borderRadius: '4px',
+                                      border: '1px solid #cbd5e1',
+                                      background: isHistoryExpanded ? '#ede9fe' : '#f8fafc',
+                                      color: isHistoryExpanded ? '#6d28d9' : '#334155',
+                                      cursor: 'pointer',
+                                      width: 'fit-content',
+                                    }}
+                                    title="View Previous Case Hearing History"
+                                  >
+                                    <History size={10} />
+                                    <span>History ({prevHistory.length})</span>
+                                    {isHistoryExpanded ? <ChevronUp size={10} /> : <ChevronDown size={10} />}
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                            <td>
+                              <strong className="primary-text">{cs.clientName}</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '2px' }}>
+                                <Phone size={10} color="#64748b" />
+                                <span style={{ fontSize: '11px', color: '#475569', fontWeight: '600' }}>{cs.phone || 'No phone'}</span>
+                              </div>
+                            </td>
+                            <td>
+                              <strong style={{ color: '#0f172a' }}>{cs.caseNumber}</strong>
+                              <small className="muted-subtext">{cs.courtName}</small>
+                            </td>
+                            <td>
+                              <span className="id-pill case-id">{cs.id}</span>
+                            </td>
+                            <td>
+                              <span style={{ fontSize: '12px', color: '#334155', fontWeight: '500' }}>
+                                {cs.purpose || 'Court appearance'}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'center' }}>
+                              <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }}>
+                                <button
+                                  type="button"
+                                  className="btn-primary"
+                                  style={{ padding: '3px 8px', fontSize: '11px', background: '#7c3aed', borderColor: '#6d28d9' }}
+                                  onClick={() => handleOpenReminderAction(cs)}
+                                  title="Open Reminder Action and Scroll Down"
+                                >
+                                  Reminder Action
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-icon-subtle"
+                                  style={{ padding: '4px 8px', background: '#dcfce7', border: '1px solid #86efac', color: '#15803d', display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '11px', fontWeight: '600', cursor: 'pointer', borderRadius: '4px' }}
+                                  onClick={() => handleSendWhatsApp(cs)}
+                                  title="Open WhatsApp Notice"
+                                >
+                                  <MessageSquare size={12} color="#16a34a" />
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-icon-subtle"
+                                  style={{ padding: '4px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', borderRadius: '4px' }}
+                                  onClick={() => handleCopyMessage(cs)}
+                                  title="Copy Notice"
+                                >
+                                  {copiedId === cs.id ? <Check size={12} color="#16a34a" /> : <Copy size={12} color="#475569" />}
+                                </button>
+                                <button
+                                  type="button"
+                                  className="btn-icon-subtle"
+                                  style={{ padding: '4px 6px', border: '1px solid #cbd5e1', background: '#f8fafc', cursor: 'pointer', borderRadius: '4px' }}
+                                  onClick={() => handleOpenReschedule(cs)}
+                                  title="Update Appearance Date"
+                                >
+                                  <Calendar size={12} color="#7c3aed" />
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                          {isHistoryExpanded && prevHistory.length > 0 && (
+                            <tr style={{ background: '#f8fafc' }}>
+                              <td colSpan={6} style={{ padding: '10px 16px', borderBottom: '2px solid #e2e8f0' }}>
+                                <div style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px 12px' }}>
+                                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                                    <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '700', color: '#4c1d95' }}>
+                                      <History size={14} color="#7c3aed" />
+                                      <span>Previous Hearing History — {cs.caseNumber || `Case #${cs.id}`} ({prevHistory.length} {prevHistory.length === 1 ? 'record' : 'records'})</span>
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => setExpandedHistoryCaseId(null)}
+                                      style={{ border: 'none', background: 'transparent', color: '#64748b', cursor: 'pointer', display: 'inline-flex', alignItems: 'center', gap: '2px', fontSize: '11px' }}
+                                    >
+                                      <X size={13} /> Close
+                                    </button>
+                                  </div>
+                                  <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                                    <thead>
+                                      <tr style={{ borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#64748b', fontSize: '11px' }}>
+                                        <th style={{ padding: '4px 8px', width: '120px' }}>PREVIOUS DATE</th>
+                                        <th style={{ padding: '4px 8px' }}>STAGE / PURPOSE (FOR)</th>
+                                        <th style={{ padding: '4px 8px' }}>COURT</th>
+                                        <th style={{ padding: '4px 8px' }}>PP / NOTES</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {prevHistory.map((h, idx) => (
+                                        <tr key={`${cs.id}-${h.date}-${idx}`} style={{ borderBottom: idx < prevHistory.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                                          <td style={{ padding: '5px 8px', fontWeight: '700', color: '#1e293b' }}>{h.date}</td>
+                                          <td style={{ padding: '5px 8px', color: '#334155' }}>{h.purpose || 'Court appearance'}</td>
+                                          <td style={{ padding: '5px 8px', color: '#475569' }}>{h.courtName || cs.courtName || '—'}</td>
+                                          <td style={{ padding: '5px 8px', color: '#64748b' }}>
+                                            {[h.ppName, h.notes].filter(Boolean).join(' · ') || '—'}
+                                          </td>
+                                        </tr>
+                                      ))}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       )
                     })
                   )}
@@ -1113,6 +1309,54 @@ export default function NextDateReminders() {
                   <strong style={{ fontSize: '13px', color: '#0f172a' }}>{actionCase.lc || '—'}</strong>
                 </div>
               </div>
+
+              {/* Previous Case Hearing History Timeline */}
+              {(() => {
+                const actionHistory = caseHistoryMap[String(actionCase.id)] || []
+                return (
+                  <div style={{ marginTop: '14px', background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', fontWeight: '700', color: '#1e293b' }}>
+                        <History size={14} color="#7c3aed" />
+                        <span>Previous Case Hearing History</span>
+                      </div>
+                      <span style={{ fontSize: '11px', fontWeight: '700', color: '#6d28d9', background: '#f3e8ff', padding: '2px 8px', borderRadius: '999px' }}>
+                        {actionHistory.length} {actionHistory.length === 1 ? 'Previous Date' : 'Previous Dates'}
+                      </span>
+                    </div>
+                    {actionHistory.length === 0 ? (
+                      <p style={{ margin: 0, fontSize: '12px', color: '#64748b' }}>
+                        No previous hearing dates recorded for this case yet.
+                      </p>
+                    ) : (
+                      <div style={{ maxHeight: '200px', overflowY: 'auto' }}>
+                        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+                          <thead>
+                            <tr style={{ borderBottom: '1px solid #e2e8f0', textAlign: 'left', color: '#64748b', fontSize: '11px' }}>
+                              <th style={{ padding: '4px 8px', width: '120px' }}>DATE</th>
+                              <th style={{ padding: '4px 8px' }}>FOR / HEARING PURPOSE</th>
+                              <th style={{ padding: '4px 8px' }}>COURT</th>
+                              <th style={{ padding: '4px 8px' }}>PP / NOTES</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {actionHistory.map((h, idx) => (
+                              <tr key={`act-${actionCase.id}-${h.date}-${idx}`} style={{ borderBottom: idx < actionHistory.length - 1 ? '1px solid #f1f5f9' : 'none' }}>
+                                <td style={{ padding: '5px 8px', fontWeight: '700', color: '#0f172a' }}>{h.date}</td>
+                                <td style={{ padding: '5px 8px', color: '#334155' }}>{h.purpose || 'Court appearance'}</td>
+                                <td style={{ padding: '5px 8px', color: '#475569' }}>{h.courtName || actionCase.courtName || '—'}</td>
+                                <td style={{ padding: '5px 8px', color: '#64748b' }}>
+                                  {[h.ppName, h.notes].filter(Boolean).join(' · ') || '—'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )
+              })()}
 
               {/* Quick Actions Row inside Reminder Section */}
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', flexWrap: 'wrap', gap: '10px' }}>

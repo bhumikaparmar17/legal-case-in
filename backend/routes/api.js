@@ -79,6 +79,7 @@ router.get('/clients', async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
+    await ensureCaseNextOutsiderColumns()
     const rows = await query(`
       SELECT c.*, ex.OtherPhonesJson, ex.OtherRefsJson
       FROM clientmaster c
@@ -116,6 +117,7 @@ router.post('/clients', async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
+    await ensureCaseNextOutsiderColumns()
     const { name, relation, address, phone, referenceName, referencePhone, fees, date, otherPhones, otherReferences } = req.body
     const [maxRow] = await query('SELECT COALESCE(MAX(ID), 0) + 1 AS nextId FROM clientmaster')
     const nextId = maxRow ? maxRow.nextId : 1
@@ -159,6 +161,7 @@ router.put('/clients/:id', async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
+    await ensureCaseNextOutsiderColumns()
     const numericId = parseInt(String(req.params.id).replace(/\D/g, ''), 10)
     if (!numericId) {
       return res.status(400).json({ error: 'Invalid client ID' })
@@ -200,6 +203,7 @@ router.delete('/clients/:id', async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
+    await ensureCaseNextOutsiderColumns()
     const numericId = parseInt(String(req.params.id).replace(/\D/g, ''), 10)
     if (!numericId) {
       return res.status(400).json({ error: 'Invalid client ID' })
@@ -443,10 +447,37 @@ router.delete('/cases/:id', async (req, res) => {
 // =====================================================================
 // 3. CASE NEXT / REMINDERS APIS
 // =====================================================================
+let caseNextOutsiderColumnsEnsured = false
+
+async function ensureCaseNextOutsiderColumns() {
+  if (caseNextOutsiderColumnsEnsured) return
+  const cols = [
+    "ALTER TABLE casenext ADD COLUMN ClientName VARCHAR(255) DEFAULT ''",
+    "ALTER TABLE casenext ADD COLUMN PhoneNo VARCHAR(50) DEFAULT ''",
+    "ALTER TABLE casenext ADD COLUMN CaseNo VARCHAR(100) DEFAULT ''",
+    'ALTER TABLE casenext ADD COLUMN IsOutsider TINYINT(1) NOT NULL DEFAULT 0',
+  ]
+  for (const sql of cols) {
+    try {
+      await query(sql)
+    } catch (err) {
+      if (!String(err.message || '').includes('Duplicate column')) {
+        console.warn('casenext column check:', err.message)
+      }
+    }
+  }
+  caseNextOutsiderColumnsEnsured = true
+}
+
 router.get('/reminders', async (req, res) => {
   try {
+    await ensureCaseNextOutsiderColumns()
     const sql = `
-      SELECT cn.*, c.CaseNo, c.VersusName, cl.ClientName, cl.PhoneNo
+      SELECT cn.*,
+        COALESCE(NULLIF(c.CaseNo, ''), cn.CaseNo, '') AS ResolvedCaseNo,
+        c.VersusName,
+        COALESCE(NULLIF(cl.ClientName, ''), cn.ClientName, '') AS ResolvedClientName,
+        COALESCE(NULLIF(cl.PhoneNo, ''), cn.PhoneNo, '') AS ResolvedPhoneNo
       FROM casenext cn
       LEFT JOIN casemaster c ON cn.CaseId = c.ID
       LEFT JOIN clientmaster cl ON c.ClientId = cl.ID
@@ -456,9 +487,9 @@ router.get('/reminders', async (req, res) => {
     const reminders = rows.map((r) => ({
       id: String(r.ID),
       caseId: r.CaseId ? String(r.CaseId) : '',
-      caseNo: r.CaseNo || '',
-      clientName: r.ClientName || '',
-      phone: r.PhoneNo || '',
+      caseNo: r.ResolvedCaseNo || '',
+      clientName: r.ResolvedClientName || '',
+      phone: r.ResolvedPhoneNo || '',
       nextDate: r.NextDate || '',
       hearingDate: r.NextDate || '',
       date: r.NextDate || '',
@@ -469,6 +500,7 @@ router.get('/reminders', async (req, res) => {
       ppName: r.PPName || '',
       otherAc: r.OtherAc || '',
       notes: r.OtherAc || '',
+      isOutsider: Boolean(r.IsOutsider),
       status: 'Active',
     }))
     res.json(reminders)
@@ -480,44 +512,55 @@ router.get('/reminders', async (req, res) => {
 
 router.post('/reminders', async (req, res) => {
   try {
-    const { caseId, caseNo, nextDate, hearingDate, date, stage, courtName, courtNo, ppName, otherAc, notes, reasons, clientName, phone } = req.body
+    await ensureCaseNextOutsiderColumns()
+    const {
+      caseId, caseNo, nextDate, hearingDate, date, stage,
+      courtName, courtNo, ppName, otherAc, notes, reasons,
+      clientName, phone, isOutsider,
+    } = req.body
+    const outsiderFlag = Boolean(isOutsider)
     const dateVal = nextDate || hearingDate || date || ''
     const stageVal = req.body.for || stage || reasons || ''
     const courtVal = courtName || courtNo || ''
     const notesVal = otherAc || notes || ''
-    let parsedCaseId = caseId ? parseInt(String(caseId).replace(/\D/g, ''), 10) || null : null
+    const clientNameVal = String(clientName || '').trim()
+    const phoneVal = String(phone || '').trim()
+    const caseNoVal = String(caseNo || '').trim()
+    let parsedCaseId = !outsiderFlag && caseId ? parseInt(String(caseId).replace(/\D/g, ''), 10) || null : null
 
-    // Try matching case by caseNo first if caseId is not directly passed
-    if (!parsedCaseId && caseNo && String(caseNo).trim()) {
-      const [byCaseNo] = await query(
-        'SELECT ID FROM casemaster WHERE CaseNo LIKE ? LIMIT 1',
-        [`%${String(caseNo).trim()}%`]
-      )
-      if (byCaseNo) parsedCaseId = byCaseNo.ID
-    }
+    if (!outsiderFlag) {
+      // Try matching case by caseNo first if caseId is not directly passed
+      if (!parsedCaseId && caseNoVal) {
+        const [byCaseNo] = await query(
+          'SELECT ID FROM casemaster WHERE CaseNo LIKE ? LIMIT 1',
+          [`%${caseNoVal}%`]
+        )
+        if (byCaseNo) parsedCaseId = byCaseNo.ID
+      }
 
-    // Fallback: match with client's active case by clientName
-    if (!parsedCaseId && clientName) {
-      const [matchedCase] = await query(
-        `SELECT c.ID FROM casemaster c 
-         LEFT JOIN clientmaster cl ON c.ClientId = cl.ID 
-         WHERE cl.ClientName LIKE ? OR c.CaseNo LIKE ? LIMIT 1`,
-        [`%${clientName.trim()}%`, `%${clientName.trim()}%`]
-      )
-      if (matchedCase) parsedCaseId = matchedCase.ID
+      // Fallback: match with client's active case by clientName
+      if (!parsedCaseId && clientNameVal) {
+        const [matchedCase] = await query(
+          `SELECT c.ID FROM casemaster c 
+           LEFT JOIN clientmaster cl ON c.ClientId = cl.ID 
+           WHERE cl.ClientName LIKE ? OR c.CaseNo LIKE ? LIMIT 1`,
+          [`%${clientNameVal}%`, `%${clientNameVal}%`]
+        )
+        if (matchedCase) parsedCaseId = matchedCase.ID
+      }
     }
 
     const result = await query(
-      `INSERT INTO casenext (CaseId, NextDate, \`For\`, CourtName, PPName, OtherAc) VALUES (?, ?, ?, ?, ?, ?)`,
-      [parsedCaseId, dateVal, stageVal, courtVal, ppName || '', notesVal]
+      `INSERT INTO casenext (CaseId, NextDate, \`For\`, CourtName, PPName, OtherAc, ClientName, PhoneNo, CaseNo, IsOutsider) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [parsedCaseId, dateVal, stageVal, courtVal, ppName || '', notesVal, clientNameVal, phoneVal, caseNoVal, outsiderFlag ? 1 : 0]
     )
 
     res.status(201).json({
       id: String(result.insertId),
       caseId: parsedCaseId ? String(parsedCaseId) : '',
-      caseNo: caseNo || '',
-      clientName: clientName || '',
-      phone: phone || '',
+      caseNo: caseNoVal,
+      clientName: clientNameVal,
+      phone: phoneVal,
       nextDate: dateVal,
       hearingDate: dateVal,
       date: dateVal,
@@ -529,6 +572,7 @@ router.post('/reminders', async (req, res) => {
       ppName: ppName || '',
       otherAc: notesVal,
       notes: notesVal,
+      isOutsider: outsiderFlag,
       status: 'Active',
     })
   } catch (err) {
@@ -539,8 +583,13 @@ router.post('/reminders', async (req, res) => {
 
 router.put('/reminders/:id', async (req, res) => {
   try {
+    await ensureCaseNextOutsiderColumns()
     const { id } = req.params
-    const [existing] = await query('SELECT * FROM casenext WHERE ID = ?', [id])
+    const numericId = parseInt(String(id).replace(/\D/g, ''), 10)
+    if (!numericId || Number.isNaN(numericId)) {
+      return res.status(404).json({ error: 'Reminder not found' })
+    }
+    const [existing] = await query('SELECT * FROM casenext WHERE ID = ?', [numericId])
     if (!existing) {
       return res.status(404).json({ error: 'Reminder not found' })
     }
@@ -550,18 +599,22 @@ router.put('/reminders/:id', async (req, res) => {
     const courtVal = req.body.courtName !== undefined ? req.body.courtName : (req.body.courtNo !== undefined ? req.body.courtNo : existing.CourtName)
     const ppVal = req.body.ppName !== undefined ? req.body.ppName : existing.PPName
     const notesVal = req.body.otherAc !== undefined ? req.body.otherAc : (req.body.notes !== undefined ? req.body.notes : existing.OtherAc)
+    const clientNameVal = req.body.clientName !== undefined ? String(req.body.clientName || '').trim() : (existing.ClientName || '')
+    const phoneVal = req.body.phone !== undefined ? String(req.body.phone || '').trim() : (existing.PhoneNo || '')
+    const caseNoVal = req.body.caseNo !== undefined ? String(req.body.caseNo || '').trim() : (existing.CaseNo || '')
+    const outsiderFlag = req.body.isOutsider !== undefined ? Boolean(req.body.isOutsider) : Boolean(existing.IsOutsider)
 
     await query(
-      'UPDATE casenext SET NextDate = ?, `For` = ?, CourtName = ?, PPName = ?, OtherAc = ? WHERE ID = ?',
-      [dateVal || '', stageVal || '', courtVal || '', ppVal || '', notesVal || '', id]
+      'UPDATE casenext SET NextDate = ?, `For` = ?, CourtName = ?, PPName = ?, OtherAc = ?, ClientName = ?, PhoneNo = ?, CaseNo = ?, IsOutsider = ? WHERE ID = ?',
+      [dateVal || '', stageVal || '', courtVal || '', ppVal || '', notesVal || '', clientNameVal, phoneVal, caseNoVal, outsiderFlag ? 1 : 0, numericId]
     )
 
     res.json({
-      id: String(id),
+      id: String(numericId),
       caseId: existing.CaseId ? String(existing.CaseId) : '',
-      caseNo: req.body.caseNo || '',
-      clientName: req.body.clientName || '',
-      phone: req.body.phone || '',
+      caseNo: caseNoVal,
+      clientName: clientNameVal,
+      phone: phoneVal,
       nextDate: dateVal,
       hearingDate: dateVal,
       date: dateVal,
@@ -573,6 +626,7 @@ router.put('/reminders/:id', async (req, res) => {
       ppName: ppVal,
       otherAc: notesVal,
       notes: notesVal,
+      isOutsider: outsiderFlag,
       status: 'Active',
     })
   } catch (err) {
@@ -584,11 +638,15 @@ router.put('/reminders/:id', async (req, res) => {
 router.delete('/reminders/:id', async (req, res) => {
   try {
     const { id } = req.params
-    const result = await query('DELETE FROM casenext WHERE ID = ?', [id])
+    const numericId = parseInt(String(id).replace(/\D/g, ''), 10)
+    if (!numericId || Number.isNaN(numericId)) {
+      return res.status(404).json({ error: 'Reminder not found' })
+    }
+    const result = await query('DELETE FROM casenext WHERE ID = ?', [numericId])
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: 'Reminder not found' })
     }
-    res.json({ success: true, id })
+    res.json({ success: true, id: String(numericId) })
   } catch (err) {
     console.error('Error deleting reminder:', err)
     res.status(500).json({ error: 'Failed to delete reminder' })
@@ -1047,12 +1105,18 @@ let waitingListFeeColumnEnsured = false
 
 async function ensureWaitingListFeeColumn() {
   if (waitingListFeeColumnEnsured) return
-  try {
-    await query('ALTER TABLE waitinglist ADD COLUMN ConsultancyFee DECIMAL(10,2) DEFAULT 0')
-  } catch (err) {
-    // Ignore ER_DUP_FIELDNAME when column already exists
-    if (!String(err.message || '').includes('Duplicate column')) {
-      console.warn('waitinglist ConsultancyFee check:', err.message)
+  const cols = [
+    'ALTER TABLE waitinglist ADD COLUMN ConsultancyFee DECIMAL(10,2) DEFAULT 0',
+    "ALTER TABLE waitinglist ADD COLUMN StaffName VARCHAR(150) DEFAULT ''",
+  ]
+  for (const sql of cols) {
+    try {
+      await query(sql)
+    } catch (err) {
+      // Ignore ER_DUP_FIELDNAME when column already exists
+      if (!String(err.message || '').includes('Duplicate column')) {
+        console.warn('waitinglist column check:', err.message)
+      }
     }
   }
   waitingListFeeColumnEnsured = true
@@ -1085,6 +1149,8 @@ router.get('/waiting-list', async (req, res) => {
         mobile: r.PhoneNo || '',
         consultancyFee: feeVal,
         fee: feeVal,
+        staffName: r.StaffName || '',
+        registeredBy: r.StaffName || '',
         timeSlot: r.TimeSlot || '',
         consultancyType: r.ConsultancyType || 'Conference',
         date: dateVal,
@@ -1110,17 +1176,43 @@ router.post('/waiting-list/:id/recall', (req, res) => {
 router.post('/waiting-list', async (req, res) => {
   try {
     await ensureWaitingListFeeColumn()
-    const { name, clientName, status, address, phoneNo, mobile, phone, consultancyFee, fee, amount, timeSlot, consultancyType, date, queueDate } = req.body
+    const { name, clientName, status, address, phoneNo, mobile, phone, consultancyFee, fee, amount, staffName, registeredBy, timeSlot, consultancyType, date, queueDate } = req.body
     const nameVal = (name || clientName || '').trim()
     const phoneVal = phoneNo || mobile || phone || ''
     const dateVal = queueDate || date || new Date().toISOString().split('T')[0]
     const typeVal = consultancyType || 'Conference'
     const statusVal = status === 'In Consultation' ? 1 : status === 'Completed' ? 2 : 0
     const feeVal = Number(consultancyFee ?? fee ?? amount ?? 0) || 0
+    const staffVal = String(staffName ?? registeredBy ?? '').trim()
+
+    // Prevent duplicate registration only when Name + 10-digit Mobile + QueueDate all match
+    const incomingPhoneDigits = String(phoneVal || '').replace(/\D/g, '').slice(-10)
+    if (nameVal && dateVal && incomingPhoneDigits.length >= 10) {
+      const existingRows = await query(
+        'SELECT ID, Name, PhoneNo, TimeSlot, StaffName, Status FROM waitinglist WHERE QueueDate = ? AND LOWER(TRIM(Name)) = LOWER(?)',
+        [dateVal, nameVal]
+      )
+      const dup = (existingRows || []).find((row) => {
+        const existingDigits = String(row.PhoneNo || '').replace(/\D/g, '').slice(-10)
+        return existingDigits.length >= 10 && existingDigits === incomingPhoneDigits
+      })
+      if (dup) {
+        const statusLabel = dup.Status === 1 ? 'In Consultation' : dup.Status === 2 ? 'Completed' : 'Waiting'
+        const details = [
+          dup.TimeSlot ? `Slot: ${dup.TimeSlot}` : null,
+          dup.StaffName ? `Registered by: ${dup.StaffName}` : null,
+          `Status: ${statusLabel}`,
+        ].filter(Boolean).join(', ')
+        return res.status(409).json({
+          error: `Client "${dup.Name}" (${incomingPhoneDigits}) is already registered for ${dateVal} (${details}).`,
+          duplicate: true,
+        })
+      }
+    }
 
     const result = await query(
-      'INSERT INTO waitinglist (Name, Status, Address, PhoneNo, TimeSlot, ConsultancyType, QueueDate, ConsultancyFee) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      [nameVal, statusVal, address || '', phoneVal, timeSlot || '', typeVal, dateVal, feeVal]
+      'INSERT INTO waitinglist (Name, Status, Address, PhoneNo, TimeSlot, ConsultancyType, QueueDate, ConsultancyFee, StaffName) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [nameVal, statusVal, address || '', phoneVal, timeSlot || '', typeVal, dateVal, feeVal, staffVal]
     )
 
     res.status(201).json({
@@ -1135,6 +1227,8 @@ router.post('/waiting-list', async (req, res) => {
       mobile: phoneVal,
       consultancyFee: feeVal,
       fee: feeVal,
+      staffName: staffVal,
+      registeredBy: staffVal,
       timeSlot: timeSlot || '',
       consultancyType: typeVal,
       date: dateVal,
@@ -1161,6 +1255,8 @@ router.put('/waiting-list/:id', async (req, res) => {
       consultancyFee,
       fee,
       amount,
+      staffName,
+      registeredBy,
       timeSlot,
       consultancyType,
       date,
@@ -1205,6 +1301,12 @@ router.put('/waiting-list/:id', async (req, res) => {
     if (rawFee !== undefined) {
       updates.push('ConsultancyFee = ?')
       params.push(Number(rawFee) || 0)
+    }
+
+    const rawStaff = staffName !== undefined ? staffName : registeredBy
+    if (rawStaff !== undefined) {
+      updates.push('StaffName = ?')
+      params.push(String(rawStaff || '').trim())
     }
 
     if (timeSlot !== undefined) {
@@ -1724,6 +1826,7 @@ router.get('/sync', async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
+    await ensureCaseNextOutsiderColumns()
     const [clientsRaw, casesRaw, remindersRaw, billsRaw, paymentsRaw, headsRaw, expensesRaw, waitingRaw, announcementsRaw] = await Promise.all([
       query(`
         SELECT c.*, ex.OtherPhonesJson, ex.OtherRefsJson
@@ -1741,7 +1844,11 @@ router.get('/sync', async (req, res) => {
         ORDER BY c.ID DESC
       `),
       query(`
-        SELECT cn.*, c.CaseNo, c.VersusName, cl.ClientName, cl.PhoneNo
+        SELECT cn.*,
+          COALESCE(NULLIF(c.CaseNo, ''), cn.CaseNo, '') AS ResolvedCaseNo,
+          c.VersusName,
+          COALESCE(NULLIF(cl.ClientName, ''), cn.ClientName, '') AS ResolvedClientName,
+          COALESCE(NULLIF(cl.PhoneNo, ''), cn.PhoneNo, '') AS ResolvedPhoneNo
         FROM casenext cn
         LEFT JOIN casemaster c ON cn.CaseId = c.ID
         LEFT JOIN clientmaster cl ON c.ClientId = cl.ID
@@ -1810,9 +1917,9 @@ router.get('/sync', async (req, res) => {
     const reminders = remindersRaw.map((r) => ({
       id: String(r.ID),
       caseId: r.CaseId ? String(r.CaseId) : '',
-      caseNo: r.CaseNo || '',
-      clientName: r.ClientName || '',
-      phone: r.PhoneNo || '',
+      caseNo: r.ResolvedCaseNo || '',
+      clientName: r.ResolvedClientName || '',
+      phone: r.ResolvedPhoneNo || '',
       nextDate: r.NextDate || '',
       hearingDate: r.NextDate || '',
       date: r.NextDate || '',
@@ -1823,6 +1930,7 @@ router.get('/sync', async (req, res) => {
       ppName: r.PPName || '',
       otherAc: r.OtherAc || '',
       notes: r.OtherAc || '',
+      isOutsider: Boolean(r.IsOutsider),
       status: 'Active',
     }))
 
@@ -1893,6 +2001,8 @@ router.get('/sync', async (req, res) => {
         mobile: r.PhoneNo || '',
         consultancyFee: feeVal,
         fee: feeVal,
+        staffName: r.StaffName || '',
+        registeredBy: r.StaffName || '',
         timeSlot: r.TimeSlot || '',
         consultancyType: r.ConsultancyType || 'Conference',
         date: r.QueueDate || '',

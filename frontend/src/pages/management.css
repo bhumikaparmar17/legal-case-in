@@ -615,6 +615,23 @@
   vertical-align: middle;
 }
 
+/* Case Next Entry scoped list readability & darker row dividers */
+.case-next-entry-table th {
+  font-size: 12px;
+  padding: 9px 8px;
+  color: #334155;
+  border-bottom: 1.5px solid #94a3b8;
+}
+
+.case-next-entry-table > tbody > tr > td {
+  border-bottom: 1.5px solid #94a3b8;
+}
+
+.case-next-entry-table .primary-text {
+  font-weight: 700;
+  font-size: 13.5px;
+}
+
 /* Clickable Table Rows with Visual Highlight */
 .table-row-clickable {
   cursor: pointer;

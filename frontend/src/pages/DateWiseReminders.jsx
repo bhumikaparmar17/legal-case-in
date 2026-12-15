@@ -43,6 +43,7 @@ export default function DateWiseReminders() {
     courtName: '',
     date: new Date().toISOString().split('T')[0],
     reasons: '',
+    isOutsider: false,
   }
   const [formData, setFormData] = useState(initialForm)
 
@@ -169,7 +170,11 @@ export default function DateWiseReminders() {
     setEditingReminder(null)
     setClientSearch('')
     setShowClientDropdown(false)
-    setFormData({ ...initialForm, date: selectedDate || new Date().toISOString().split('T')[0] })
+    setFormData({
+      ...initialForm,
+      date: selectedDate || new Date().toISOString().split('T')[0],
+      isOutsider: false,
+    })
     setShowAddModal(true)
   }
 
@@ -184,6 +189,7 @@ export default function DateWiseReminders() {
       courtName: rem.courtName || rem.courtNo || '',
       date: rem.date || rem.nextDate || rem.hearingDate || '',
       reasons: rem.reasons || rem.for || rem.stage || '',
+      isOutsider: Boolean(rem.isOutsider),
     })
     setShowAddModal(true)
   }
@@ -407,6 +413,11 @@ export default function DateWiseReminders() {
                       <div>
                         <strong>{(safePage - 1) * pageSize + idx + 1}. Client Name :</strong>{' '}
                         <span style={{ fontWeight: '700', color: '#0f172a' }}>{rem.clientName}</span>
+                        {rem.isOutsider && (
+                          <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d' }}>
+                            OUTSIDER
+                          </span>
+                        )}
                         {(rem.caseNo || rem.courtName || rem.courtNo) && (
                           <div style={{ fontSize: '12px', color: '#475569', marginTop: '3px' }}>
                             {rem.caseNo ? <span><strong>Case No:</strong> {rem.caseNo}</span> : null}
@@ -514,7 +525,14 @@ export default function DateWiseReminders() {
                         <tr key={rem.id}>
                           <td><b>{(safePage - 1) * pageSize + idx + 1}</b></td>
                           <td><span className="cell-date">{rem.date || rem.nextDate || rem.hearingDate || '—'}</span></td>
-                          <td><strong className="primary-text">{rem.clientName}</strong></td>
+                          <td>
+                            <strong className="primary-text">{rem.clientName}</strong>
+                            {rem.isOutsider && (
+                              <span style={{ marginLeft: '6px', fontSize: '10px', fontWeight: '700', padding: '1px 6px', borderRadius: '4px', background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d' }}>
+                                OUTSIDER
+                              </span>
+                            )}
+                          </td>
                           <td><span style={{ fontSize: '12.5px', fontWeight: '600', color: '#0f172a' }}>{rem.caseNo || '—'}</span></td>
                           <td><span style={{ fontSize: '12.5px', fontWeight: '600', color: '#334155' }}>{rem.courtName || rem.courtNo || '—'}</span></td>
                           <td><span className="cell-phone">{rem.phone || '—'}</span></td>
@@ -589,9 +607,20 @@ export default function DateWiseReminders() {
                 onClick={(e) => e.stopPropagation()}
               >
                 <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '14px' }}>
-                  <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
-                    {editingReminder ? 'Edit Reminder' : 'Add New Chamber Reminder'}
-                  </h3>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+                      {editingReminder
+                        ? 'Edit Reminder'
+                        : formData.isOutsider
+                          ? 'Add Outsider Reminder'
+                          : 'Add New Chamber Reminder'}
+                    </h3>
+                    {formData.isOutsider && (
+                      <span style={{ fontSize: '10px', fontWeight: '700', padding: '2px 7px', borderRadius: '4px', background: '#fef3c7', color: '#b45309', border: '1px solid #fcd34d' }}>
+                        OUTSIDER
+                      </span>
+                    )}
+                  </div>
                   <button
                     type="button"
                     className="clear-search-btn"
@@ -603,6 +632,52 @@ export default function DateWiseReminders() {
                 </div>
 
                 <form onSubmit={handleSaveReminder}>
+                  {!editingReminder && (
+                    <div style={{ display: 'flex', gap: '6px', marginBottom: '12px', background: '#f1f5f9', padding: '4px', borderRadius: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setFormData((prev) => ({ ...prev, isOutsider: false }))}
+                        style={{
+                          flex: 1,
+                          padding: '6px 10px',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          background: !formData.isOutsider ? '#ffffff' : 'transparent',
+                          color: !formData.isOutsider ? '#0f172a' : '#64748b',
+                          boxShadow: !formData.isOutsider ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                        }}
+                      >
+                        Registered Client
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientSearch('')
+                          setShowClientDropdown(false)
+                          setFormData((prev) => ({ ...prev, isOutsider: true }))
+                        }}
+                        style={{
+                          flex: 1,
+                          padding: '6px 10px',
+                          fontSize: '12px',
+                          fontWeight: '700',
+                          borderRadius: '6px',
+                          border: 'none',
+                          cursor: 'pointer',
+                          background: formData.isOutsider ? '#fffbeb' : 'transparent',
+                          color: formData.isOutsider ? '#b45309' : '#64748b',
+                          boxShadow: formData.isOutsider ? '0 1px 2px rgba(0,0,0,0.08)' : 'none',
+                        }}
+                      >
+                        Outsider (Non-Registered)
+                      </button>
+                    </div>
+                  )}
+
+                  {!formData.isOutsider && (
                   <div className="form-field" style={{ marginBottom: '12px', position: 'relative' }}>
                     <label className="field-lbl">Search Client (Name, ID, or Case No.)</label>
                     <div style={{ position: 'relative' }}>
@@ -711,6 +786,7 @@ export default function DateWiseReminders() {
                       </div>
                     )}
                   </div>
+                  )}
 
                   <div className="form-field" style={{ marginBottom: '10px' }}>
                     <label className="field-lbl">Client Full Name <span className="req">*</span></label>

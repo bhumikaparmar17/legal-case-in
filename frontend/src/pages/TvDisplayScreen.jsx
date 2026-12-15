@@ -11,6 +11,7 @@ import { api } from '../services/api.js'
 import {
   SUPPORTED_LANGUAGES, DEFAULT_LANGUAGES, voiceQueue, getLanguageAvailability
 } from '../utils/voiceAnnouncer.js'
+import { transliterateToBengali } from '../utils/bengaliTransliterate.js'
 import './TvDisplayScreen.css'
 
 /**
@@ -208,6 +209,97 @@ function startGapMusic() {
   }
 }
 
+const TV_DISPLAY_LANG_KEY = 'legalcase_tv_display_lang'
+
+const TV_UI_TEXT = {
+  bn: {
+    advocateName: 'অনুপম মাইতি',
+    advocateRole: 'অ্যাডভোকেট হাইকোর্ট, কাঁথি কোর্ট ও জেলা জজ কোর্ট',
+    advocateChamber: 'কাঁথি কোর্ট চেম্বার ও রামনগর অফিস',
+    defaultFallbackText:
+      'অ্যাডভোকেট অনুপম মাইতি চেম্বারে স্বাগতম। পরামর্শের সময় প্রস্তুত হওয়া পর্যন্ত অনুগ্রহ করে অপেক্ষা করুন।',
+    fullscreenTv: 'ফুলস্ক্রিন টিভি',
+    exitTv: 'টিভি বন্ধ করুন',
+    chamberProfile: 'চেম্বার প্রোফাইল',
+    urgentNotice: 'জরুরি বিজ্ঞপ্তি',
+    chamberNotice: 'চেম্বার বিজ্ঞপ্তি',
+    today: 'আজ',
+    noticeOf: (curr, total) => `বিজ্ঞপ্তি ${curr} / ${total}`,
+    successfulCases: 'অফিসের সফল মামলা',
+    welcomeBannerHeadline: 'অ্যাডভোকেট অনুপম মাইতি চেম্বারে স্বাগতম',
+    welcomeBannerText: (casesCount) =>
+      `অ্যাডভোকেট হাইকোর্ট, কাঁথি কোর্ট ও জেলা জজ কোর্ট — ১৫ বছরের বেশি আইনি অভিজ্ঞতা এবং ${casesCount.toLocaleString('en-IN')}টি সফল মামলা পরিচালিত।`,
+    emergencyHeading: 'জরুরি পরামর্শ',
+    emergencySub: 'তাৎক্ষণিক অগ্রাধিকার চেম্বার পরামর্শ',
+    urgentBadge: (n) => `${n} জন জরুরি`,
+    conferenceHeading: 'সাধারণ চেম্বার পরামর্শ',
+    conferenceSub: 'নির্ধারিত চেম্বার পরামর্শ ও সাক্ষাৎ',
+    clientsInChamber: (n) => `${n} জন অপেক্ষমাণ`,
+    inConsultation: '🟢 চেম্বারের ভেতরে',
+    inProgressNext: '🔴 চলছে / পরবর্তী',
+    priorityQueue: '⚡ অগ্রাধিকার তালিকা',
+    nextInLine: '🟢 পরবর্তী সিরিয়াল',
+    position: (token) => `সিরিয়াল #${token}`,
+    immediate: 'তাৎক্ষণিক',
+    scheduled: 'নির্ধারিত',
+    emergencyMatter: 'জরুরি আইনি পরামর্শ',
+    chamberConsultation: 'চেম্বার আইনি পরামর্শ',
+    welcomeTitle: 'চেম্বারে স্বাগতম',
+    welcomeDesc:
+      'বর্তমানে কোনো পরামর্শের লাইন নেই। অ্যাডভোকেট অনুপম মাইতির সাথে সাক্ষাতের সময় নির্ধারণ করতে অনুগ্রহ করে রিসেপশন ডেস্কে যোগাযোগ করুন।',
+    receptionReady: 'রিসেপশন কিউ সক্রিয় ও প্রস্তুত',
+    advocateConsole: 'অ্যাডভোকেট কনসোল',
+    todayHearings: (n) => `আজকের কোর্ট শুনানি: ${n}টি তালিকাভুক্ত`,
+    audioOn: 'অডিও চালু',
+    enableAudio: 'অডিও চালু করুন',
+    liveSync: 'লাইভ সিঙ্ক সক্রিয়',
+    screenToggleTitle: 'টিভি স্ক্রিনের ভাষা পরিবর্তন করুন (বাংলা / English)',
+  },
+  en: {
+    advocateName: 'ANUPAM MAITY',
+    advocateRole: 'Advocate High Court, Contai Court & District Judges Court',
+    advocateChamber: 'Contai Court Chambers & Ramnagar Office',
+    defaultFallbackText:
+      'Welcome to Advocate Anupam Maity Chambers. Please wait comfortably while consultation slots are prepared.',
+    fullscreenTv: 'Fullscreen TV',
+    exitTv: 'Exit TV',
+    chamberProfile: 'Chamber Profile',
+    urgentNotice: 'Urgent Notice',
+    chamberNotice: 'Chamber Notice',
+    today: 'Today',
+    noticeOf: (curr, total) => `Notice ${curr} of ${total}`,
+    successfulCases: 'Office Successful Cases',
+    welcomeBannerHeadline: 'Welcome to Advocate Anupam Maity Chambers',
+    welcomeBannerText: (casesCount) =>
+      `Advocate High Court, Contai Court & District Judges Court — Serving clients with over 15 years of legal experience and ${casesCount.toLocaleString('en-IN')} successful cases handled.`,
+    emergencyHeading: 'Emergency Consultancy',
+    emergencySub: 'Immediate Priority Chamber Consultations',
+    urgentBadge: (n) => `${n} ${n === 1 ? 'Client' : 'Clients'} Urgent`,
+    conferenceHeading: 'Conference Consultancy',
+    conferenceSub: 'Scheduled Chamber Consultations & Regular Appointments',
+    clientsInChamber: (n) => `${n} ${n === 1 ? 'Client' : 'Clients'} In Chamber`,
+    inConsultation: '🟢 In Consultation',
+    inProgressNext: '🔴 In Progress / Next',
+    priorityQueue: '⚡ Priority Queue',
+    nextInLine: '🟢 Next In Line',
+    position: (token) => `Position #${token}`,
+    immediate: 'Immediate',
+    scheduled: 'Scheduled',
+    emergencyMatter: 'Emergency Legal Matter',
+    chamberConsultation: 'Chamber Legal Consultation',
+    welcomeTitle: 'Welcome to Chambers',
+    welcomeDesc:
+      'All consultation queues are currently clear. Please contact the front desk or receptionist to schedule your consultation slot with Advocate Anupam Maity.',
+    receptionReady: 'Reception Queue Active & Ready',
+    advocateConsole: 'Advocate Console',
+    todayHearings: (n) => `Today's Court Hearings: ${n} Listed`,
+    audioOn: 'Audio On',
+    enableAudio: 'Enable Audio',
+    liveSync: 'Real-time Live Sync Active',
+    screenToggleTitle: 'Switch TV Screen Language (বাংলা / English)',
+  },
+}
+
 export default function TvDisplayScreen() {
   const navigate = useNavigate()
   const office = useOfficeProfile()
@@ -215,6 +307,28 @@ export default function TvDisplayScreen() {
   const [waitingList, setWaitingList] = useState(() => getWaitingList())
   const [now, setNow] = useState(new Date())
   const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement))
+  const [displayLang, setDisplayLang] = useState(() => {
+    try {
+      const saved = localStorage.getItem(TV_DISPLAY_LANG_KEY)
+      return saved === 'en' ? 'en' : 'bn'
+    } catch {
+      return 'bn'
+    }
+  })
+  const t = TV_UI_TEXT[displayLang] || TV_UI_TEXT.bn
+  const toDisplayText = (val) => (displayLang === 'bn' ? transliterateToBengali(val) : val)
+
+  const toggleDisplayLang = () => {
+    setDisplayLang((prev) => {
+      const next = prev === 'bn' ? 'en' : 'bn'
+      try {
+        localStorage.setItem(TV_DISPLAY_LANG_KEY, next)
+      } catch {
+        // ignore
+      }
+      return next
+    })
+  }
 
   // Multilingual Voice Announcement State (persisted across refresh)
   const [audioEnabled, setAudioEnabled] = useState(() => {
@@ -980,12 +1094,20 @@ export default function TvDisplayScreen() {
             <Scale size={34} strokeWidth={2.4} />
           </div>
           <div>
-            <h1 className="tv-chambers-name">{office.name}</h1>
+            <h1 className="tv-chambers-name">
+              {displayLang === 'bn'
+                ? (String(office.name || '').trim().toUpperCase() === 'ANUPAM MAITY' ? t.advocateName : toDisplayText(office.name))
+                : office.name}
+            </h1>
             <div className="tv-chambers-sub">
-              <span>Advocate High Court &amp; District Judges Court</span>
+              <span>{t.advocateRole}</span>
               <span>·</span>
               <MapPin size={14} color="#f59e0b" />
-              <span>{office.chamber || office.address}</span>
+              <span>
+                {displayLang === 'bn'
+                  ? (String(office.chamber || '').includes('Contai') ? t.advocateChamber : toDisplayText(office.chamber || office.address))
+                  : (office.chamber || office.address)}
+              </span>
               <span>·</span>
               <Phone size={14} color="#f59e0b" />
               <span>{office.phone}</span>
@@ -999,7 +1121,7 @@ export default function TvDisplayScreen() {
               {now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
             </div>
             <div className="tv-date">
-              {now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
+              {now.toLocaleDateString(displayLang === 'bn' ? 'bn-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
             </div>
           </div>
 
@@ -1011,7 +1133,7 @@ export default function TvDisplayScreen() {
             title={isFullscreen ? 'Exit Fullscreen' : 'Enter TV Fullscreen Mode'}
           >
             {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
-            <span>{isFullscreen ? 'Exit TV' : 'Fullscreen TV'}</span>
+            <span>{isFullscreen ? t.exitTv : t.fullscreenTv}</span>
           </button>
         </div>
       </header>
@@ -1028,16 +1150,24 @@ export default function TvDisplayScreen() {
           <div className="tv-ann-meta-left">
             <span className="tv-ann-tag">
               {displayedAnn.priority === 'Urgent' ? <Flame size={13} /> : <BellRing size={13} />}
-              <span>{displayedAnn.tag || (displayedAnn.priority === 'Urgent' ? 'Urgent Notice' : 'Chamber Notice')}</span>
+              <span>
+                {spokenIntroBanner
+                  ? t.chamberProfile
+                  : (displayLang === 'bn' && (!displayedAnn.tag || /^chamber advisory$/i.test(displayedAnn.tag))
+                      ? t.chamberNotice
+                      : toDisplayText(displayedAnn.tag || (displayedAnn.priority === 'Urgent' ? t.urgentNotice : t.chamberNotice)))}
+              </span>
             </span>
-            <span className="tv-ann-date">📅 {displayedAnn.date || 'Today'}</span>
+            <span className="tv-ann-date">
+              📅 {displayLang === 'bn' && (!displayedAnn.date || /^today$/i.test(displayedAnn.date)) ? t.today : (displayedAnn.date || t.today)}
+            </span>
           </div>
 
           <div className="tv-ann-meta-right">
             <span className="tv-ann-counter">
               {spokenIntroBanner
-                ? 'Chamber Profile'
-                : `Notice ${(annIndex % (sortedAnnouncements.length || 1)) + 1} of ${sortedAnnouncements.length || 1}`}
+                ? t.chamberProfile
+                : t.noticeOf((annIndex % (sortedAnnouncements.length || 1)) + 1, sortedAnnouncements.length || 1)}
             </span>
             <div className="tv-ann-dots">
               {sortedAnnouncements.map((_, i) => (
@@ -1049,8 +1179,20 @@ export default function TvDisplayScreen() {
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '20px', flexWrap: 'wrap' }}>
           <div style={{ flex: 1, minWidth: '260px' }}>
-            <h2 className="tv-ann-headline">{displayedAnn.headline}</h2>
-            <p className="tv-ann-message">{displayedAnn.text}</p>
+            <h2 className="tv-ann-headline">
+              {spokenIntroBanner
+                ? t.welcomeBannerHeadline
+                : (displayLang === 'bn' && displayedAnn.headline === 'Welcome to Advocate Anupam Maity Chambers'
+                    ? t.welcomeBannerHeadline
+                    : toDisplayText(displayedAnn.headline))}
+            </h2>
+            <p className="tv-ann-message">
+              {spokenIntroBanner
+                ? t.welcomeBannerText(successfulCasesCount)
+                : (displayLang === 'bn' && String(displayedAnn.text || '').startsWith('Welcome to Advocate Anupam Maity Chambers')
+                    ? t.defaultFallbackText
+                    : toDisplayText(displayedAnn.text))}
+            </p>
           </div>
 
           <div
@@ -1068,7 +1210,7 @@ export default function TvDisplayScreen() {
             <CheckCircle2 size={22} color="#34d399" />
             <div>
               <div style={{ fontSize: '11px', fontWeight: '700', letterSpacing: '0.6px', textTransform: 'uppercase', color: '#a7f3d0' }}>
-                Office Successful Cases
+                {t.successfulCases}
               </div>
               <div style={{ fontSize: '22px', fontWeight: '900', color: '#ffffff', lineHeight: 1.1 }}>
                 {successfulCasesCount.toLocaleString('en-IN')}
@@ -1100,12 +1242,12 @@ export default function TvDisplayScreen() {
                   <AlertCircle size={22} strokeWidth={2.4} />
                 </div>
                 <div>
-                  <h3 className="tv-qc-heading">Emergency Consultancy</h3>
-                  <div className="tv-qc-sub">Immediate Priority Chamber Consultations</div>
+                  <h3 className="tv-qc-heading">{t.emergencyHeading}</h3>
+                  <div className="tv-qc-sub">{t.emergencySub}</div>
                 </div>
               </div>
               <span className="tv-qc-count-badge">
-                {emergencyList.length} {emergencyList.length === 1 ? 'Client' : 'Clients'} Urgent
+                {t.urgentBadge(emergencyList.length)}
               </span>
             </div>
 
@@ -1116,18 +1258,22 @@ export default function TvDisplayScreen() {
               onMouseLeave={() => { hoveredListRef.current.emergency = false }}
             >
               {emergencyList.map((item, idx) => (
-                <div key={item.id} className="tv-item-row">
+                <div key={item.id} className={`tv-item-row ${item.status === 'In Consultation' ? 'in-consultation' : ''}`}>
                   <div className="tv-item-token-name">
                     <div className="tv-token-pill">{item.tokenNo}</div>
                     <div>
-                      <div className="tv-client-title">{item.clientName}</div>
-                      <div className="tv-client-purpose">{item.purpose || item.address || 'Emergency Legal Matter'}</div>
+                      <div className="tv-client-title">{toDisplayText(item.clientName)}</div>
+                      <div className="tv-client-purpose">{(item.purpose || item.address) ? toDisplayText(item.purpose || item.address) : t.emergencyMatter}</div>
                     </div>
                   </div>
                   <div className="tv-item-slot-wrap">
-                    <span className="tv-slot-badge">{item.timeSlot || 'Immediate'}</span>
+                    <span className="tv-slot-badge">{item.timeSlot || t.immediate}</span>
                     <div className="tv-item-indicator" style={{ color: '#fca5a5' }}>
-                      {idx === 0 ? '🔴 In Progress / Next' : '⚡ Priority Queue'}
+                      {item.status === 'In Consultation'
+                        ? t.inConsultation
+                        : idx === 0
+                          ? t.inProgressNext
+                          : t.priorityQueue}
                     </div>
                   </div>
                 </div>
@@ -1145,12 +1291,12 @@ export default function TvDisplayScreen() {
                   <Users size={22} strokeWidth={2.4} />
                 </div>
                 <div>
-                  <h3 className="tv-qc-heading">Conference Consultancy</h3>
-                  <div className="tv-qc-sub">Scheduled Chamber Consultations &amp; Regular Appointments</div>
+                  <h3 className="tv-qc-heading">{t.conferenceHeading}</h3>
+                  <div className="tv-qc-sub">{t.conferenceSub}</div>
                 </div>
               </div>
               <span className="tv-qc-count-badge">
-                {conferenceList.length} {conferenceList.length === 1 ? 'Client' : 'Clients'} In Chamber
+                {t.clientsInChamber(conferenceList.length)}
               </span>
             </div>
 
@@ -1161,18 +1307,22 @@ export default function TvDisplayScreen() {
               onMouseLeave={() => { hoveredListRef.current.conference = false }}
             >
               {conferenceList.map((item, idx) => (
-                <div key={item.id} className="tv-item-row">
+                <div key={item.id} className={`tv-item-row ${item.status === 'In Consultation' ? 'in-consultation' : ''}`}>
                   <div className="tv-item-token-name">
                     <div className="tv-token-pill">{item.tokenNo}</div>
                     <div>
-                      <div className="tv-client-title">{item.clientName}</div>
-                      <div className="tv-client-purpose">{item.purpose || item.address || 'Chamber Legal Consultation'}</div>
+                      <div className="tv-client-title">{toDisplayText(item.clientName)}</div>
+                      <div className="tv-client-purpose">{(item.purpose || item.address) ? toDisplayText(item.purpose || item.address) : t.chamberConsultation}</div>
                     </div>
                   </div>
                   <div className="tv-item-slot-wrap">
-                    <span className="tv-slot-badge">{item.timeSlot || 'Scheduled'}</span>
+                    <span className="tv-slot-badge">{item.timeSlot || t.scheduled}</span>
                     <div className="tv-item-indicator" style={{ color: '#93c5fd' }}>
-                      {idx === 0 && !hasEmergency ? '🟢 Next In Line' : `Position #${item.tokenNo}`}
+                      {item.status === 'In Consultation'
+                        ? t.inConsultation
+                        : idx === 0 && !hasEmergency
+                          ? t.nextInLine
+                          : t.position(item.tokenNo)}
                     </div>
                   </div>
                 </div>
@@ -1187,15 +1337,14 @@ export default function TvDisplayScreen() {
             <div className="tv-empty-icon-ring">
               <Sparkles size={36} />
             </div>
-            <h2 className="tv-empty-title">Welcome to Chambers</h2>
+            <h2 className="tv-empty-title">{t.welcomeTitle}</h2>
             <p className="tv-empty-desc">
-              All consultation queues are currently clear. Please contact the front desk or receptionist to schedule
-              your consultation slot with Advocate Anupam Maity.
+              {t.welcomeDesc}
             </p>
             <div style={{ marginTop: '16px', display: 'flex', gap: '14px' }}>
               <span className="tv-live-sync-pill">
                 <span className="tv-live-dot" />
-                <span>Reception Queue Active &amp; Ready</span>
+                <span>{t.receptionReady}</span>
               </span>
             </div>
           </section>
@@ -1211,13 +1360,13 @@ export default function TvDisplayScreen() {
             onClick={() => navigate('/dashboard')}
           >
             <ArrowLeft size={14} />
-            <span>Advocate Console</span>
+            <span>{t.advocateConsole}</span>
           </button>
 
           {todayCases.length > 0 && (
             <div className="tv-hearings-tag">
               <Briefcase size={13} />
-              <span>Today's Court Hearings: {todayCases.length} Listed</span>
+              <span>{t.todayHearings(todayCases.length)}</span>
             </div>
           )}
         </div>
@@ -1228,6 +1377,23 @@ export default function TvDisplayScreen() {
               {voiceWarning}
             </span>
           )}
+
+          {/* Screen Display Language Toggle (বাংলা / EN) */}
+          <button
+            type="button"
+            onClick={toggleDisplayLang}
+            title={t.screenToggleTitle}
+            style={{
+              display: 'inline-flex', alignItems: 'center', gap: '6px',
+              padding: '6px 12px', borderRadius: '999px', cursor: 'pointer', fontSize: '12px', fontWeight: '700',
+              background: displayLang === 'bn' ? 'rgba(59, 130, 246, 0.18)' : 'rgba(255, 255, 255, 0.1)',
+              color: displayLang === 'bn' ? '#93c5fd' : '#f8fafc',
+              border: displayLang === 'bn' ? '1px solid rgba(59, 130, 246, 0.4)' : '1px solid rgba(255, 255, 255, 0.2)',
+            }}
+          >
+            <Globe size={13} />
+            <span>{displayLang === 'bn' ? 'Screen: বাংলা' : 'Screen: EN'}</span>
+          </button>
 
           {/* Minimal Audio Enable/Mute Pill */}
           <button
@@ -1243,7 +1409,7 @@ export default function TvDisplayScreen() {
             }}
           >
             {audioEnabled ? <Volume2 size={14} /> : <VolumeX size={14} />}
-            <span>{audioEnabled ? 'Audio On' : 'Enable Audio'}</span>
+            <span>{audioEnabled ? t.audioOn : t.enableAudio}</span>
           </button>
 
           {/* Minimal Language Selector Pill */}
@@ -1301,7 +1467,7 @@ export default function TvDisplayScreen() {
 
           <div className="tv-live-sync-pill">
             <span className="tv-live-dot" />
-            <span>Real-time Live Sync Active</span>
+            <span>{t.liveSync}</span>
           </div>
         </div>
       </footer>
