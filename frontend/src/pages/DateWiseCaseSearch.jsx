@@ -5,6 +5,7 @@ import {
   ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Scale
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { getCases, getAppearances, getClients, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -299,6 +300,14 @@ export default function DateWiseCaseSearch() {
                 box-shadow: none !important;
                 padding: 2px 4px !important;
               }
+              .pdf-sheet-panel > div {
+                break-inside: avoid;
+                page-break-inside: avoid;
+              }
+              .table-scroll-container {
+                overflow: visible !important;
+                max-height: none !important;
+              }
             }
           `}</style>
 
@@ -377,6 +386,10 @@ export default function DateWiseCaseSearch() {
           {/* ================= VIEW 1: TABLE LAYOUT (10 EXACT REQUIRED COLUMNS) ================= */}
           {viewMode === 'table' && (
             <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+              <PrintAdvocateHeader
+                title={`COURT HEARING APPEARANCES (${selectedDate ? `Date: ${selectedDate}` : 'All Dates'})`}
+                meta={`${filteredRecords.length} Records`}
+              />
               <div className="panel-card-head" style={{ padding: '12px 18px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div className="pch-title" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <span className="pch-dot" style={{ background: '#dc2626', width: '8px', height: '8px', borderRadius: '50%' }} />

@@ -672,7 +672,7 @@ export default function CaseManagement() {
                 title="Clear form for new case registration"
               >
                 <FolderPlus size={14} />
-                <span>+ New Case</span>
+                <span>New Case</span>
               </button>
             </div>
           </div>
@@ -1168,7 +1168,7 @@ export default function CaseManagement() {
 
               {/* Case Table */}
               <div className="table-scroll-container">
-                <table className="mgmt-table">
+                <table className="mgmt-table master-directory-table">
                   <thead>
                     <tr>
                       <th style={{ width: '85px' }}>CONTRACT</th>
@@ -1210,7 +1210,7 @@ export default function CaseManagement() {
                               <div style={{ fontSize: '11px', color: '#64748b' }}>{cs.courtName || 'Court unassigned'}</div>
                             </td>
                             <td>
-                              <div style={{ fontWeight: '600' }}>{cs.clientName || 'Unassigned'}</div>
+                              <div className="primary-text" style={{ fontWeight: '700', fontSize: '12.5px', color: '#0f172a' }}>{cs.clientName || 'Unassigned'}</div>
                               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap', marginTop: '2px' }}>
                                 {cs.clientId && (
                                   <span style={{ fontSize: '10.5px', fontWeight: '700', background: '#eff6ff', color: '#1d4ed8', padding: '1px 6px', borderRadius: '4px', border: '1px solid #bfdbfe' }}>

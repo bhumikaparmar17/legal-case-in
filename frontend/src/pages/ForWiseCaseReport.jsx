@@ -5,6 +5,7 @@ import {
   Gavel, Calendar, Building2, User, Hash, AlertCircle
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import { getCases, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
@@ -104,7 +105,7 @@ export default function ForWiseCaseReport() {
           </div>
 
           {/* Purpose Filter Pills */}
-          <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '14px' }}>
+          <div className="no-print" style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '6px', marginBottom: '14px' }}>
             {purposes.map((p) => {
               const isSelected = selectedPurpose === p
               const count = p === 'All' ? cases.length : purposeCounts[p] || 0
@@ -144,7 +145,7 @@ export default function ForWiseCaseReport() {
           </div>
 
           {/* Table */}
-          <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+          <div className="panel no-print" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot pch-violet" />
@@ -235,6 +236,82 @@ export default function ForWiseCaseReport() {
                 setCurrentPage(1)
               }}
             />
+          </div>
+
+          {/* Print-only A4 Table Layout (9 entries per page, full details, clean spacing) */}
+          <div className="printable-docket" style={{ padding: 0 }}>
+            {(() => {
+              const perPage = 9
+              const pages = []
+              for (let i = 0; i < filteredCases.length; i += perPage) {
+                pages.push(filteredCases.slice(i, i + perPage))
+              }
+              if (pages.length === 0) pages.push([])
+              return pages.map((pageRows, pIdx) => (
+                <div
+                  key={`fw-print-page-${pIdx}`}
+                  style={{
+                    pageBreakAfter: pIdx < pages.length - 1 ? 'always' : 'auto',
+                    breakAfter: pIdx < pages.length - 1 ? 'page' : 'auto',
+                    paddingBottom: '6px',
+                  }}
+                >
+                  <PrintAdvocateHeader
+                    title={`PURPOSE-WISE CASE REPORT — ${selectedPurpose}`}
+                    meta={`Page ${pIdx + 1} of ${pages.length} · ${filteredCases.length} Matching Dockets`}
+                  />
+                  <table className="mgmt-table" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #475569' }}>
+                    <thead>
+                      <tr>
+                        <th style={{ width: '54px' }}>CASE ID</th>
+                        <th style={{ width: '20%' }}>FOR / PURPOSE</th>
+                        <th style={{ width: '18%' }}>CASE NO &amp; COURT</th>
+                        <th style={{ width: '22%' }}>CLIENT NAME &amp; PHONE</th>
+                        <th style={{ width: '16%' }}>UNDER SECTION</th>
+                        <th style={{ width: '74px' }}>NEXT DATE</th>
+                        <th style={{ width: '68px', textAlign: 'right' }}>DUE (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} style={{ textAlign: 'center', padding: '14px' }}>
+                            No cases found for purpose "{selectedPurpose}".
+                          </td>
+                        </tr>
+                      ) : (
+                        pageRows.map((cs) => (
+                          <tr key={`fw-pr-${cs.id}`}>
+                            <td style={{ fontWeight: '700', color: '#4c1d95' }}>{cs.id}</td>
+                            <td>
+                              <strong style={{ color: '#6d28d9' }}>{cs.purpose || '—'}</strong>
+                              {cs.caseDetails && (
+                                <div style={{ fontSize: '8.5px', color: '#475569', marginTop: '2px' }}>{cs.caseDetails}</div>
+                              )}
+                            </td>
+                            <td>
+                              <strong style={{ color: '#0f172a' }}>{cs.caseNumber || '—'}</strong>
+                              <div style={{ fontSize: '8.5px', color: '#475569', marginTop: '2px' }}>{cs.courtName || '—'}</div>
+                            </td>
+                            <td>
+                              <strong style={{ color: '#0f172a' }}>{cs.clientName || '—'}</strong>
+                              {cs.phone && (
+                                <div style={{ fontSize: '8.5px', color: '#475569', marginTop: '2px' }}>{cs.phone}</div>
+                              )}
+                            </td>
+                            <td>{cs.underSection || '—'}</td>
+                            <td style={{ fontWeight: '700' }}>{cs.nextDate || '—'}</td>
+                            <td style={{ textAlign: 'right', fontWeight: '700', color: Number(cs.dueAmount || 0) > 0 ? '#dc2626' : '#16a34a' }}>
+                              ₹{Number(cs.dueAmount || 0).toLocaleString('en-IN')}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ))
+            })()}
           </div>
         </main>
       </>

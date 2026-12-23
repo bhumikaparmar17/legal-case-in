@@ -154,7 +154,7 @@ export default function DailyCollectionReport() {
           </div>
 
           {/* Date Picker Bar */}
-          <div className="panel" style={{ padding: '14px 18px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+          <div className="panel no-print" style={{ padding: '14px 18px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <Calendar size={18} color="#2563eb" />
               <label style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a' }}>Select Collection Date:</label>
@@ -172,7 +172,7 @@ export default function DailyCollectionReport() {
           </div>
 
           {/* 3 Summary Metric Cards */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '14px', marginBottom: '16px' }}>
+          <div className="no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: '14px', marginBottom: '16px' }}>
             <div className="panel" style={{ padding: '14px 18px', background: '#ffffff', borderRadius: '8px', borderLeft: '4px solid #16a34a' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', fontWeight: '700' }}>Grand Total Collection</span>
@@ -208,7 +208,7 @@ export default function DailyCollectionReport() {
           </div>
 
           {/* Collection Table */}
-          <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+          <div className="panel no-print" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot pch-blue" />

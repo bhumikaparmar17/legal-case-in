@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import DataImportModal from '../components/DataImportModal.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getExpenseHeads, saveExpenseHead, updateExpenseHead, deleteExpenseHead,
@@ -845,7 +846,7 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
 
           {/* ================= TAB 3: HEAD-WISE SUMMARY ================= */}
           {activeTab === 'summary' && (
-            <div>
+            <div className="no-print">
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '14px', marginBottom: '20px' }}>
                 {headWiseSummary.map((h) => (
                   <div key={h.id} className="panel" style={{ padding: '16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.04)' }}>
@@ -921,6 +922,119 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
               showToast('success', `Successfully imported ${count} ${activeTab === 'heads' ? 'expense head(s)' : 'expense(s)'}!`)
             }
           />
+
+          {/* ================= PRINT-ONLY A4 TABLE LAYOUT FOR ALL 3 TABS ================= */}
+          <div className="printable-docket" style={{ padding: 0 }}>
+            <PrintAdvocateHeader
+              title={
+                activeTab === 'heads'
+                  ? 'EXPENSE HEAD MASTER LIST'
+                  : activeTab === 'summary'
+                    ? 'HEAD-WISE EXPENDITURE SUMMARY'
+                    : 'CHAMBER EXPENSE REGISTER'
+              }
+              meta={
+                activeTab === 'heads'
+                  ? `${heads.length} Expense Heads`
+                  : activeTab === 'summary'
+                    ? `${headWiseSummary.length} Heads · Total: ₹${Number(expenses.reduce((s, e) => s + Number(e.amount || 0), 0)).toLocaleString('en-IN')}`
+                    : `${filteredExpenses.length} Vouchers · Total: ₹${Number(totalFilteredExpense).toLocaleString('en-IN')}`
+              }
+            />
+
+            {activeTab === 'expenses' && (
+              <table className="mgmt-table" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #475569' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '60px' }}>ID</th>
+                    <th style={{ width: '80px' }}>DATE</th>
+                    <th style={{ width: '22%' }}>EXPENSE HEAD</th>
+                    <th style={{ width: '20%' }}>PAID TO</th>
+                    <th>REMARKS / DETAILS</th>
+                    <th style={{ width: '90px', textAlign: 'right' }}>AMOUNT (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredExpenses.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} style={{ textAlign: 'center', padding: '14px' }}>No expense vouchers found.</td>
+                    </tr>
+                  ) : (
+                    filteredExpenses.slice(0, 500).map((ex) => (
+                      <tr key={`ex-pr-${ex.id}`}>
+                        <td style={{ fontWeight: '700' }}>{ex.id}</td>
+                        <td>{ex.expenseDate || ex.date || '—'}</td>
+                        <td style={{ fontWeight: '600' }}>{ex.headName || '—'}</td>
+                        <td>{ex.paidTo || '—'}</td>
+                        <td>{ex.details || ex.remarks || '—'}</td>
+                        <td style={{ textAlign: 'right', fontWeight: '700' }}>₹{Number(ex.amount || 0).toLocaleString('en-IN')}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {activeTab === 'heads' && (
+              <table className="mgmt-table" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #475569' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '50px', textAlign: 'center' }}>SL</th>
+                    <th style={{ width: '90px' }}>HEAD ID</th>
+                    <th style={{ width: '38%' }}>EXPENSE HEAD NAME</th>
+                    <th>DESCRIPTION</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {heads.length === 0 ? (
+                    <tr>
+                      <td colSpan={4} style={{ textAlign: 'center', padding: '14px' }}>No expense heads found.</td>
+                    </tr>
+                  ) : (
+                    heads.map((h, idx) => (
+                      <tr key={`hd-pr-${h.id}`}>
+                        <td style={{ textAlign: 'center', fontWeight: '700' }}>{idx + 1}</td>
+                        <td style={{ fontWeight: '700' }}>{h.id}</td>
+                        <td style={{ fontWeight: '700' }}>{h.name || h.expenseHead || '—'}</td>
+                        <td>{h.description || 'Chamber expenditure head'}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            )}
+
+            {activeTab === 'summary' && (
+              <table className="mgmt-table" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #475569' }}>
+                <thead>
+                  <tr>
+                    <th style={{ width: '48px', textAlign: 'center' }}>SL</th>
+                    <th style={{ width: '80px' }}>HEAD ID</th>
+                    <th>EXPENSE HEAD</th>
+                    <th style={{ width: '90px', textAlign: 'center' }}>VOUCHERS</th>
+                    <th style={{ width: '130px', textAlign: 'right' }}>TOTAL SPENT (₹)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {headWiseSummary.map((h, idx) => (
+                    <tr key={`sum-pr-${h.id}`}>
+                      <td style={{ textAlign: 'center', fontWeight: '700' }}>{idx + 1}</td>
+                      <td style={{ fontWeight: '700' }}>{h.id}</td>
+                      <td style={{ fontWeight: '700' }}>{h.name}</td>
+                      <td style={{ textAlign: 'center' }}>{h.count}</td>
+                      <td style={{ textAlign: 'right', fontWeight: '700' }}>₹{Number(h.total || 0).toLocaleString('en-IN')}</td>
+                    </tr>
+                  ))}
+                  <tr style={{ background: '#f1f5f9', fontWeight: '800' }}>
+                    <td colSpan={4} style={{ textAlign: 'right', padding: '6px 8px' }}>OVERALL EXPENDITURE TOTAL:</td>
+                    <td style={{ textAlign: 'right', padding: '6px 8px' }}>
+                      ₹{Number(expenses.reduce((s, e) => s + Number(e.amount || 0), 0)).toLocaleString('en-IN')}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            )}
+          </div>
         </main>
       </>
   )

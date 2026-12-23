@@ -5,6 +5,7 @@ import {
   RotateCcw, Search, AlertCircle, TrendingUp, TrendingDown, IndianRupee
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import {
   getPayments, getExpenses, getConsultancyFees, onStorageUpdate
 } from '../services/storageService.js'
@@ -91,19 +92,23 @@ export default function IncomeExpenseReport() {
     })).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   }, [expenses])
 
+  const normalizeDateStr = (raw) => String(raw || '').trim().split(' ')[0].split('T')[0]
+
   // Apply Date Range Filter
   const filteredIncome = useMemo(() => {
     return allIncomeEntries.filter((item) => {
-      if (appliedFrom && item.date && item.date < appliedFrom) return false
-      if (appliedTo && item.date && item.date > appliedTo) return false
+      const d = normalizeDateStr(item.date)
+      if (appliedFrom && (!d || d < appliedFrom)) return false
+      if (appliedTo && (!d || d > appliedTo)) return false
       return true
     })
   }, [allIncomeEntries, appliedFrom, appliedTo])
 
   const filteredExpenses = useMemo(() => {
     return allExpenseEntries.filter((item) => {
-      if (appliedFrom && item.date && item.date < appliedFrom) return false
-      if (appliedTo && item.date && item.date > appliedTo) return false
+      const d = normalizeDateStr(item.date)
+      if (appliedFrom && (!d || d < appliedFrom)) return false
+      if (appliedTo && (!d || d > appliedTo)) return false
       return true
     })
   }, [allExpenseEntries, appliedFrom, appliedTo])
@@ -111,10 +116,16 @@ export default function IncomeExpenseReport() {
   const previousBalance = useMemo(() => {
     if (!appliedFrom) return 0
     const prevInc = allIncomeEntries
-      .filter((item) => item.date && item.date < appliedFrom)
+      .filter((item) => {
+        const d = normalizeDateStr(item.date)
+        return d && d < appliedFrom
+      })
       .reduce((acc, item) => acc + item.amount, 0)
     const prevExp = allExpenseEntries
-      .filter((item) => item.date && item.date < appliedFrom)
+      .filter((item) => {
+        const d = normalizeDateStr(item.date)
+        return d && d < appliedFrom
+      })
       .reduce((acc, item) => acc + item.amount, 0)
     return prevInc - prevExp
   }, [allIncomeEntries, allExpenseEntries, appliedFrom])
@@ -149,47 +160,95 @@ export default function IncomeExpenseReport() {
   }
 
   const handleExportCSV = () => {
+    const effFrom = fromDate
+    const effTo = toDate
+    if (effFrom && effTo && effFrom > effTo) {
+      setDateError('From Date cannot be later than To Date.')
+      return
+    }
+    if (effFrom !== appliedFrom || effTo !== appliedTo) {
+      setDateError('')
+      setAppliedFrom(effFrom)
+      setAppliedTo(effTo)
+    }
+
+    const expIncomeList = allIncomeEntries.filter((item) => {
+      const d = normalizeDateStr(item.date)
+      if (effFrom && (!d || d < effFrom)) return false
+      if (effTo && (!d || d > effTo)) return false
+      return true
+    })
+    const expExpenseList = allExpenseEntries.filter((item) => {
+      const d = normalizeDateStr(item.date)
+      if (effFrom && (!d || d < effFrom)) return false
+      if (effTo && (!d || d > effTo)) return false
+      return true
+    })
+
+    const expPrevBalance = effFrom
+      ? allIncomeEntries
+          .filter((item) => {
+            const d = normalizeDateStr(item.date)
+            return d && d < effFrom
+          })
+          .reduce((acc, item) => acc + item.amount, 0) -
+        allExpenseEntries
+          .filter((item) => {
+            const d = normalizeDateStr(item.date)
+            return d && d < effFrom
+          })
+          .reduce((acc, item) => acc + item.amount, 0)
+      : 0
+
+    const expOpeningBalance = showPreviousBalance ? expPrevBalance : 0
+    const expTotalIncome = expIncomeList.reduce((acc, item) => acc + item.amount, 0)
+    const expGrandTotal = expOpeningBalance + expTotalIncome
+    const expTotalExpense = expExpenseList.reduce((acc, item) => acc + item.amount, 0)
+    const expClosingBalance = expGrandTotal - expTotalExpense
+
     const rows = [
-      ['INCOME & EXPENSE STATEMENT', `From: ${appliedFrom || 'All'}`, `To: ${appliedTo || 'All'}`],
+      ['INCOME & EXPENSE STATEMENT', `From: ${effFrom || 'All'}`, `Closing Date (To): ${effTo || 'All'}`],
       [],
       ['INCOME', '', '', 'EXPENSES', '', ''],
       ['Date', 'Client Name', 'Amount', 'Date', 'Paid To', 'Amount']
     ]
 
-    const maxLen = Math.max(filteredIncome.length, filteredExpenses.length)
+    const maxLen = Math.max(expIncomeList.length, expExpenseList.length)
     for (let i = 0; i < maxLen; i++) {
-      const inc = filteredIncome[i] || {}
-      const exp = filteredExpenses[i] || {}
+      const inc = expIncomeList[i] || {}
+      const exp = expExpenseList[i] || {}
       rows.push([
         inc.date || '',
-        `"${inc.clientName || ''}"`,
-        inc.amount || '',
+        `"${String(inc.clientName || '').replace(/"/g, '""')}"`,
+        inc.amount !== undefined && inc.amount !== '' ? inc.amount : '',
         exp.date || '',
-        `"${exp.paidTo || ''}"`,
-        exp.amount || ''
+        `"${String(exp.paidTo || '').replace(/"/g, '""')}"`,
+        exp.amount !== undefined && exp.amount !== '' ? exp.amount : ''
       ])
     }
 
     rows.push([])
-    rows.push(["Today's Earning (Total Income)", totalIncome, '', 'Total Expense', totalExpense, ''])
+    rows.push(['', "Today's Earning (Total Income)", expTotalIncome, '', 'Total Expense', expTotalExpense])
     rows.push([
-      showPreviousBalance ? 'Opening Balance' : '',
-      showPreviousBalance ? openingBalance : '',
+      '',
+      showPreviousBalance ? 'Opening Balance' : 'Opening Balance (Excluded)',
+      expOpeningBalance,
       '',
       'Closing Balance',
-      closingBalance,
-      '',
+      expClosingBalance,
     ])
-    rows.push(['Grand Total', grandTotal, '', 'Grand Total', grandTotal, ''])
+    rows.push(['', 'Grand Total', expGrandTotal, '', 'Grand Total', expGrandTotal])
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((r) => r.join(',')).join('\n')
-    const encodedUri = encodeURI(csvContent)
+    const csvText = rows.map((r) => r.join(',')).join('\n')
+    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Income_Expense_Statement_${appliedFrom || 'Start'}_to_${appliedTo || 'End'}.csv`)
+    link.setAttribute('href', url)
+    link.setAttribute('download', `Income_Expense_Statement_${effFrom || 'Start'}_to_${effTo || 'End'}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -237,7 +296,7 @@ export default function IncomeExpenseReport() {
           {/* TOP DATE FILTER BAR (MATCHES REFERENCE SCREENSHOT EXACTLY)                 */}
           {/* ========================================================================= */}
           <div
-            className="panel"
+            className="panel no-print"
             style={{
               background: '#f8fafc',
               border: '1.5px solid #0f172a',
@@ -345,6 +404,10 @@ export default function IncomeExpenseReport() {
           {/* ========================================================================= */}
           {/* TWO SIDE-BY-SIDE TABLES (MATCHES REFERENCE SCREENSHOT EXACTLY)             */}
           {/* ========================================================================= */}
+          <PrintAdvocateHeader
+            title="INCOME & EXPENSE STATEMENT"
+            meta={`Period: ${appliedFrom || 'Start'} to ${appliedTo || 'End'}`}
+          />
           <div
             style={{
               display: 'grid',

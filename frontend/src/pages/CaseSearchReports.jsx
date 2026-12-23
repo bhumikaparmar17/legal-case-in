@@ -5,6 +5,7 @@ import {
   ChevronRight, Calendar, AlertCircle
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import { getCases, getClients, onStorageUpdate, getPaymentsByCaseId } from '../services/storageService.js'
 import { api } from '../services/api.js'
@@ -237,7 +238,7 @@ export default function CaseSearchReports() {
           </div>
 
           {/* Multi-Filter Search Panel */}
-          <div className="panel" style={{ padding: '16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
+          <div className="panel no-print" style={{ padding: '16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 1px 3px rgba(0,0,0,0.05)' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
               <span style={{ fontSize: '13px', fontWeight: '700', color: '#1e293b', display: 'flex', alignItems: 'center', gap: '6px' }}>
                 <Search size={15} color="#6366f1" /> Multi-Criteria Search Filters
@@ -433,6 +434,10 @@ export default function CaseSearchReports() {
 
           {/* Results Table */}
           <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+            <PrintAdvocateHeader
+              title="CASE SEARCH REPORT"
+              meta={`${filteredCases.length} Matching Records`}
+            />
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot pch-violet" />
@@ -453,7 +458,7 @@ export default function CaseSearchReports() {
                     <th>ID / T.C.C</th>
                     <th style={{ width: '95px' }}>NEXT DATE</th>
                     <th>PURPOSE</th>
-                    <th style={{ width: '70px' }}>ACTION</th>
+                    <th className="no-print" style={{ width: '70px' }}>ACTION</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -498,7 +503,7 @@ export default function CaseSearchReports() {
                         <td>
                           <span style={{ fontSize: '11px', color: '#475569' }}>{cs.purpose}</span>
                         </td>
-                        <td>
+                        <td className="no-print">
                           <button
                             type="button"
                             className="btn-icon-subtle"

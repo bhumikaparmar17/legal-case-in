@@ -1058,7 +1058,7 @@ export default function ClientManagement({ viewMode }) {
 
               {/* Client Interactive Table */}
               <div className="table-scroll-container">
-                <table className="mgmt-table">
+                <table className="mgmt-table master-directory-table">
                   <thead>
                     <tr>
                       <th style={{ width: isInfoMode ? '75px' : '65px', minWidth: isInfoMode ? '75px' : '65px', padding: '6px 8px' }}>CLIENT ID</th>

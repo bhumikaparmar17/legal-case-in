@@ -42,6 +42,7 @@ export default function Pagination({
 
   return (
     <div
+      className="no-print"
       style={{
         display: 'flex',
         alignItems: 'center',

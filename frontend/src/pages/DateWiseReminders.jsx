@@ -6,6 +6,7 @@ import {
   MessageSquare, User, LayoutGrid, List
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getReminders, saveReminder, updateReminder, deleteReminder,
@@ -340,7 +341,7 @@ export default function DateWiseReminders() {
           )}
 
           {/* Date Selector & Search Bar */}
-          <div className="panel" style={{ padding: '14px 18px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="panel no-print" style={{ padding: '14px 18px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', gap: '14px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
               <span style={{ fontSize: '14px', fontWeight: '800', color: '#0f172a' }}>Date.-</span>
               <input
@@ -375,7 +376,7 @@ export default function DateWiseReminders() {
 
           {/* ================= VIEW 1: EXACT PDF SPECIFICATION CARD VIEW ================= */}
           {viewMode === 'pdf' && (
-            <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '2px solid #0f172a', padding: '24px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
+            <div className="panel no-print" style={{ background: '#ffffff', borderRadius: '8px', border: '2px solid #0f172a', padding: '24px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
               {/* PDF Header Banner */}
               <div style={{ background: '#dc2626', color: '#ffffff', padding: '10px 16px', textAlign: 'center', fontWeight: '900', fontSize: '16px', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '24px' }}>
                 DATE WISE REMINDERS FOR ANUPAM MAITY
@@ -489,7 +490,7 @@ export default function DateWiseReminders() {
 
           {/* ================= VIEW 2: TABLE LAYOUT ================= */}
           {viewMode === 'table' && (
-            <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+            <div className="panel no-print" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
               <div className="panel-card-head">
                 <div className="pch-title">
                   <span className="pch-dot" style={{ background: '#dc2626' }} />
@@ -509,7 +510,7 @@ export default function DateWiseReminders() {
                       <th style={{ width: '125px' }}>COURT NO.</th>
                       <th style={{ width: '120px' }}>MOB. NO.</th>
                       <th>REASONS</th>
-                      <th style={{ width: '120px', textAlign: 'center' }}>ACTIONS</th>
+                      <th className="no-print" style={{ width: '120px', textAlign: 'center' }}>ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -537,7 +538,7 @@ export default function DateWiseReminders() {
                           <td><span style={{ fontSize: '12.5px', fontWeight: '600', color: '#334155' }}>{rem.courtName || rem.courtNo || '—'}</span></td>
                           <td><span className="cell-phone">{rem.phone || '—'}</span></td>
                           <td><span style={{ fontSize: '13px', color: '#334155' }}>{rem.reasons || rem.for || rem.stage || '—'}</span></td>
-                          <td style={{ textAlign: 'center' }}>
+                          <td className="no-print" style={{ textAlign: 'center' }}>
                             <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }}>
                               <button
                                 type="button"
@@ -587,6 +588,72 @@ export default function DateWiseReminders() {
               />
             </div>
           )}
+
+          {/* ================= PRINT-ONLY A4 TABLE LAYOUT (9 CLIENTS PER PAGE) ================= */}
+          <div className="printable-docket" style={{ padding: 0 }}>
+            {(() => {
+              const perPage = 9
+              const pages = []
+              for (let i = 0; i < filteredReminders.length; i += perPage) {
+                pages.push(filteredReminders.slice(i, i + perPage))
+              }
+              if (pages.length === 0) pages.push([])
+              return pages.map((pageRows, pIdx) => (
+                <div
+                  key={`rem-print-page-${pIdx}`}
+                  style={{
+                    pageBreakAfter: pIdx < pages.length - 1 ? 'always' : 'auto',
+                    breakAfter: pIdx < pages.length - 1 ? 'page' : 'auto',
+                    paddingBottom: '6px',
+                  }}
+                >
+                  <PrintAdvocateHeader
+                    title="DATE WISE REMINDERS FOR ANUPAM MAITY"
+                    meta={`Date: ${selectedDate || 'All Dates'} · Page ${pIdx + 1} of ${pages.length} (${filteredReminders.length} Entries)`}
+                  />
+                  <table className="mgmt-table" style={{ width: '100%', borderCollapse: 'collapse', border: '1px solid #475569' }}>
+                    <thead>
+                      <tr>
+                        <th style={{ width: '44px', textAlign: 'center' }}>SL</th>
+                        <th style={{ width: '84px' }}>DATE</th>
+                        <th style={{ width: '30%' }}>CLIENT NAME &amp; CASE / COURT</th>
+                        <th style={{ width: '24%' }}>MOB. NO.</th>
+                        <th>REASONS / MATTERS</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {pageRows.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} style={{ textAlign: 'center', padding: '14px' }}>
+                            No reminders scheduled for this criteria.
+                          </td>
+                        </tr>
+                      ) : (
+                        pageRows.map((rem, idx) => (
+                          <tr key={`pr-${rem.id}-${idx}`}>
+                            <td style={{ textAlign: 'center', fontWeight: '700' }}>{pIdx * perPage + idx + 1}</td>
+                            <td style={{ fontWeight: '700' }}>{rem.date || rem.nextDate || rem.hearingDate || '—'}</td>
+                            <td>
+                              <strong style={{ color: '#0f172a' }}>{rem.clientName}</strong>
+                              {(rem.caseNo || rem.courtName || rem.courtNo) && (
+                                <div style={{ fontSize: '8.5px', color: '#334155', marginTop: '2px' }}>
+                                  {rem.caseNo ? `Case: ${rem.caseNo}` : ''}
+                                  {rem.caseNo && (rem.courtName || rem.courtNo) ? ' · ' : ''}
+                                  {(rem.courtName || rem.courtNo) ? `Court: ${rem.courtName || rem.courtNo}` : ''}
+                                </div>
+                              )}
+                            </td>
+                            <td style={{ fontWeight: '600' }}>{rem.phone || '—'}</td>
+                            <td>{rem.reasons || rem.for || rem.stage || '—'}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              ))
+            })()}
+          </div>
 
           {/* Add / Edit Reminder Modal */}
           {showAddModal && (

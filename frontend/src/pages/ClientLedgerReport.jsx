@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import SearchableSelect from '../components/SearchableSelect.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import {
   getClients, getCases, getPayments, getBills, onStorageUpdate
 } from '../services/storageService.js'
@@ -239,8 +240,12 @@ export default function ClientLedgerReport() {
           {/* ========================================================================= */}
           {/* TOP SEARCH & CLIENT HEADER BAR (MATCHES REFERENCE SCREENSHOT)             */}
           {/* ========================================================================= */}
+          <PrintAdvocateHeader
+            title="CLIENT LEDGER & ACCOUNT STATEMENT"
+            meta={activeClient ? `Client: ${activeClient.name} (ID: ${activeClient.id})` : 'All Client Accounts'}
+          />
           <div
-            className="panel"
+            className="panel no-print"
             style={{
               background: '#ffffff',
               border: '1px solid #e2e8f0',

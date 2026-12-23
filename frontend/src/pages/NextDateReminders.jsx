@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import DataImportModal from '../components/DataImportModal.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getCases, getClients, saveCase, updateCase, deleteCase,
@@ -206,7 +207,7 @@ export default function NextDateReminders() {
       const currentNext = String(cs.nextDate || '').trim()
       result[cid] = Array.from(dateMap.values())
         .filter((entry) => entry.date !== currentNext)
-        .sort((a, b) => b.date.localeCompare(a.date))
+        .sort((a, b) => a.date.localeCompare(b.date))
     })
     return result
   }, [cases, reminders, appearances])
@@ -754,7 +755,7 @@ export default function NextDateReminders() {
           )}
 
           {/* 4 Interactive Filter Tabs Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', marginBottom: '12px' }}>
+          <div className="no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px', marginBottom: '12px' }}>
             <button
               type="button"
               className="panel"
@@ -849,7 +850,7 @@ export default function NextDateReminders() {
           </div>
 
           {/* Search Bar */}
-          <div className="panel" style={{ padding: '10px 14px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
+          <div className="panel no-print" style={{ padding: '10px 14px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '12px' }}>
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
               <select
                 value={searchMode}
@@ -903,6 +904,10 @@ export default function NextDateReminders() {
 
           {/* All Listings Schedule Table */}
           <div ref={causeListRef} className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden', marginBottom: '20px' }}>
+            <PrintAdvocateHeader
+              title="COURT APPEARANCE CAUSE LIST & DISPATCH"
+              meta={`${filteredCases.length} Dockets · Printed: ${todayStr}`}
+            />
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot pch-violet" />
@@ -920,7 +925,7 @@ export default function NextDateReminders() {
                     <th>CASE NUMBER &amp; COURT</th>
                     <th style={{ width: '90px' }}>CASE ID</th>
                     <th>FOR / REASON / PURPOSE</th>
-                    <th style={{ width: '210px', textAlign: 'center' }}>REMINDER ACTIONS</th>
+                    <th className="no-print" style={{ width: '210px', textAlign: 'center' }}>REMINDER ACTIONS</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -950,10 +955,11 @@ export default function NextDateReminders() {
                               {prevHistory.length > 0 && (
                                 <div style={{ marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '3px' }}>
                                   <small style={{ color: '#64748b', fontSize: '10px', fontWeight: '600' }}>
-                                    Prev: {prevHistory[0].date}
+                                    Prev: {prevHistory[prevHistory.length - 1].date}
                                   </small>
                                   <button
                                     type="button"
+                                    className="no-print"
                                     onClick={() => setExpandedHistoryCaseId(isHistoryExpanded ? null : cs.id)}
                                     style={{
                                       display: 'inline-flex',
@@ -997,7 +1003,7 @@ export default function NextDateReminders() {
                                 {cs.purpose || 'Court appearance'}
                               </span>
                             </td>
-                            <td style={{ textAlign: 'center' }}>
+                            <td className="no-print" style={{ textAlign: 'center' }}>
                               <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }}>
                                 <button
                                   type="button"
@@ -1106,7 +1112,7 @@ export default function NextDateReminders() {
             <div
               ref={reminderActionRef}
               id="reminder-action-section"
-              className="panel"
+              className="panel no-print"
               style={{
                 background: '#ffffff',
                 border: '1.5px solid #c4b5fd',
@@ -1834,14 +1840,13 @@ export default function NextDateReminders() {
                       </div>
 
                       <div className="form-field">
-                        <label className="field-lbl">For / Purpose of Hearing <span className="req">*</span></label>
+                        <label className="field-lbl">For / Purpose of Hearing (Bail Petition, etc.)</label>
                         <input
                           type="text"
                           className="form-input"
-                          placeholder="e.g. Evidence / Cross Examination of PW-3"
+                          placeholder="e.g. Bail Petition / Evidence / Cross Examination (Optional)"
                           value={newEntryForm.purpose}
                           onChange={(e) => setNewEntryForm((p) => ({ ...p, purpose: e.target.value }))}
-                          required
                         />
                       </div>
                     </div>

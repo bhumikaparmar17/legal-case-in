@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import SearchableSelect from '../components/SearchableSelect.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import {
   getExtraBriefs, saveExtraBrief, updateExtraBrief, deleteExtraBrief,
   getClients, onStorageUpdate
@@ -225,7 +226,7 @@ export default function ExtraBriefAdvocate() {
           )}
 
           {/* Search Bar */}
-          <div className="panel" style={{ padding: '12px 16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+          <div className="panel no-print" style={{ padding: '12px 16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
             <div style={{ flex: '1', maxWidth: '400px', position: 'relative' }}>
               <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input
@@ -245,6 +246,10 @@ export default function ExtraBriefAdvocate() {
           {/* ================= VIEW 1: EXACT PDF SPECIFICATION CARD VIEW ================= */}
           {viewMode === 'pdf' && (
             <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '2px solid #0f172a', padding: '24px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
+              <PrintAdvocateHeader
+                title="EXTRA BRIEF FOR COURT TO OTHER ADVOCATE (EVIDENCE)"
+                meta={`${filteredBriefs.length} Briefs`}
+              />
               {/* PDF Header Banner */}
               <div style={{ background: '#dc2626', color: '#ffffff', padding: '10px 16px', textAlign: 'center', fontWeight: '900', fontSize: '16px', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '14px' }}>
                 EXTRA BRIEF FOR COURT TO OTHER ADVOCATE (EVIDENCE)
@@ -277,7 +282,7 @@ export default function ExtraBriefAdvocate() {
                 <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
                   <span>ADVOCATE / LAW CLERK</span>
                   <span style={{ color: '#1d4ed8' }}>FOR (STAGE)</span>
-                  <span>ACTIONS</span>
+                  <span className="no-print">ACTIONS</span>
                 </div>
               </div>
 
@@ -436,7 +441,7 @@ export default function ExtraBriefAdvocate() {
                         </div>
 
                         {/* Actions */}
-                        <div style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
+                        <div className="no-print" style={{ display: 'flex', gap: '4px', alignItems: 'center' }}>
                           <button
                             type="button"
                             className="btn-icon-subtle"
@@ -523,6 +528,10 @@ export default function ExtraBriefAdvocate() {
           {/* ================= VIEW 2: TABLE LAYOUT ================= */}
           {viewMode === 'table' && (
             <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+              <PrintAdvocateHeader
+                title="COURT ADVOCATE BRIEFS REGISTER"
+                meta={`${filteredBriefs.length} Briefs`}
+              />
               <div className="panel-card-head">
                 <div className="pch-title">
                   <span className="pch-dot" style={{ background: '#dc2626' }} />
@@ -542,7 +551,7 @@ export default function ExtraBriefAdvocate() {
                       <th>BRIEFED ADVOCATE / LAW CLERK</th>
                       <th>COURT &amp; CASE</th>
                       <th>EVIDENCE DETAILS</th>
-                      <th style={{ width: '100px', textAlign: 'center' }}>ACTIONS</th>
+                      <th className="no-print" style={{ width: '100px', textAlign: 'center' }}>ACTIONS</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -580,7 +589,7 @@ export default function ExtraBriefAdvocate() {
                             {b.caseNumber && <small className="muted-subtext">{b.caseNumber}</small>}
                           </td>
                           <td><span style={{ fontSize: '12px', color: '#334155' }}>{b.evidenceDetails || '—'}</span></td>
-                          <td style={{ textAlign: 'center' }}>
+                          <td className="no-print" style={{ textAlign: 'center' }}>
                             <div style={{ display: 'flex', justifyContent: 'center', gap: '4px' }}>
                               <button
                                 type="button"

@@ -632,6 +632,26 @@
   font-size: 13.5px;
 }
 
+/* Client Master & Case Master bold/highlighted headings & rows */
+.master-directory-table th {
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 8px 8px;
+  border-bottom: 1.5px solid #64748b;
+}
+
+.master-directory-table > tbody > tr > td {
+  border-bottom: 1px solid #94a3b8;
+}
+
+.master-directory-table .primary-text {
+  font-weight: 700;
+  font-size: 12.5px;
+  color: #0f172a;
+}
+
 /* Clickable Table Rows with Visual Highlight */
 .table-row-clickable {
   cursor: pointer;
@@ -809,14 +829,96 @@
 /* ==========================================================================
    Printable Legal Docket Layout (@media print)
    ========================================================================== */
-.printable-docket {
+.printable-docket,
+.print-only-header {
   display: none;
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 8mm 10mm;
+  }
+
   body {
     background: #ffffff !important;
     color: #000000 !important;
+  }
+
+  .print-only-header {
+    display: block !important;
+  }
+
+  .print-only-header,
+  .print-only-header * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .panel {
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .table-scroll-container {
+    overflow: visible !important;
+    max-height: none !important;
+  }
+
+  .mgmt-table {
+    width: 100% !important;
+    min-width: 0 !important;
+    table-layout: auto !important;
+    font-size: 9.5px !important;
+    border-collapse: collapse !important;
+  }
+
+  .mgmt-table th {
+    position: static !important;
+    background: #e2e8f0 !important;
+    color: #0f172a !important;
+    font-size: 9.5px !important;
+    font-weight: 800 !important;
+    border: 1px solid #64748b !important;
+    padding: 6px 5px !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: break-word !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .mgmt-table td {
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: anywhere !important;
+    padding: 5px 5px !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+    font-size: 9.5px !important;
+    vertical-align: top !important;
+  }
+
+  .mgmt-table.due-list-print-table {
+    table-layout: fixed !important;
+    width: 100% !important;
+  }
+
+  .mgmt-table td *,
+  .mgmt-table .primary-text,
+  .mgmt-table .muted-subtext,
+  .mgmt-table .cell-client {
+    white-space: normal !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
   }
 
   .rail,

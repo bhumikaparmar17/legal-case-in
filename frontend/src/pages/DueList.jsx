@@ -6,6 +6,7 @@ import {
   Building2, Hash, ArrowUpRight, Trash2
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
+import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getDueList, refreshDueSources, getPaymentsByCaseId, savePayment, clearCaseDue, updateBill, onStorageUpdate
@@ -220,7 +221,7 @@ export default function DueList() {
           )}
 
           {/* Outstanding Summary Strip */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '16px' }}>
+          <div className="no-print" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '14px', marginBottom: '16px' }}>
             <div className="panel" style={{ padding: '14px 18px', background: '#ffffff', borderRadius: '8px', borderLeft: '4px solid #dc2626' }}>
               <span style={{ fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.4px', color: '#64748b', fontWeight: '700' }}>Total Pending Dues</span>
               <div style={{ fontSize: '22px', fontWeight: '800', color: '#dc2626', marginTop: '4px' }}>
@@ -247,7 +248,7 @@ export default function DueList() {
           </div>
 
           {/* Filter Bar */}
-          <div className="panel" style={{ padding: '12px 16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="panel no-print" style={{ padding: '12px 16px', background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', marginBottom: '16px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
             <div style={{ flex: '1', minWidth: '240px', position: 'relative' }}>
               <Search size={14} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#94a3b8' }} />
               <input
@@ -295,6 +296,10 @@ export default function DueList() {
 
           {/* Due List Table */}
           <div className="panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1px solid #e2e8f0', overflow: 'hidden' }}>
+            <PrintAdvocateHeader
+              title="CASES WITH OUTSTANDING CHAMBER DUES"
+              meta={`${filteredDueCases.length} Records · Total Due: ₹${Number(totalOutstanding).toLocaleString('en-IN')}`}
+            />
             <div className="panel-card-head">
               <div className="pch-title">
                 <span className="pch-dot" style={{ background: '#dc2626' }} />
@@ -304,18 +309,18 @@ export default function DueList() {
             </div>
 
             <div className="table-scroll-container">
-              <table className="mgmt-table">
+              <table className="mgmt-table due-list-print-table">
                 <thead>
                   <tr>
-                    <th style={{ width: '85px' }}>CASE ID</th>
-                    <th>CLIENT NAME</th>
-                    <th>CASE NO &amp; COURT</th>
-                    <th style={{ width: '85px' }}>ID / T.C.C</th>
-                    <th style={{ width: '95px' }}>TOTAL (₹)</th>
-                    <th style={{ width: '95px' }}>PAID (₹)</th>
-                    <th style={{ width: '100px' }}>DUE (₹)</th>
-                    <th style={{ width: '95px' }}>NEXT DATE</th>
-                    <th style={{ width: '150px', textAlign: 'center' }}>QUICK ACTION</th>
+                    <th style={{ width: '8%' }}>CASE ID</th>
+                    <th style={{ width: '27%' }}>CLIENT NAME</th>
+                    <th style={{ width: '21%' }}>CASE NO &amp; COURT</th>
+                    <th style={{ width: '9%' }}>ID / T.C.C</th>
+                    <th style={{ width: '9%', textAlign: 'right' }}>TOTAL (₹)</th>
+                    <th style={{ width: '8%', textAlign: 'right' }}>PAID (₹)</th>
+                    <th style={{ width: '8%', textAlign: 'right' }}>DUE (₹)</th>
+                    <th style={{ width: '10%' }}>NEXT DATE</th>
+                    <th className="no-print" style={{ width: '150px', textAlign: 'center' }}>QUICK ACTION</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -333,28 +338,28 @@ export default function DueList() {
                           <span className="id-pill case-id">{cs.id}</span>
                         </td>
                         <td>
-                          <strong className="primary-text">{cs.clientName}</strong>
-                          <small className="muted-subtext">{cs.phone || cs.clientId}</small>
+                          <strong className="primary-text" style={{ display: 'block' }}>{cs.clientName}</strong>
+                          <small className="muted-subtext" style={{ display: 'block', marginTop: '2px' }}>{cs.phone || cs.clientId}</small>
                         </td>
                         <td>
-                          <span style={{ fontWeight: '600', color: '#0f172a' }}>{cs.caseNumber}</span>
-                          <small className="muted-subtext">{cs.courtName}</small>
+                          <span style={{ fontWeight: '600', color: '#0f172a', display: 'block' }}>{cs.caseNumber}</span>
+                          <small className="muted-subtext" style={{ display: 'block', marginTop: '2px' }}>{cs.courtName}</small>
                         </td>
                         <td>
-                          <span style={{ fontSize: '11px', fontWeight: '600' }}>{cs.idNumber || '—'}</span>
-                          <small className="muted-subtext">{cs.tcc || '—'}</small>
+                          <span style={{ fontSize: '11px', fontWeight: '600', display: 'block' }}>{cs.idNumber || '—'}</span>
+                          <small className="muted-subtext" style={{ display: 'block', marginTop: '2px' }}>{cs.tcc || '—'}</small>
                         </td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           <span style={{ fontSize: '13px', fontWeight: '600' }}>
                             ₹{Number(cs.totalFees || 0).toLocaleString('en-IN')}
                           </span>
                         </td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           <span style={{ fontSize: '13px', color: '#16a34a', fontWeight: '600' }}>
                             ₹{Number(cs.paidAmount || 0).toLocaleString('en-IN')}
                           </span>
                         </td>
-                        <td>
+                        <td style={{ textAlign: 'right' }}>
                           <span style={{ fontSize: '14px', color: '#dc2626', fontWeight: '800' }}>
                             ₹{Number(cs.dueAmount || 0).toLocaleString('en-IN')}
                           </span>
@@ -365,7 +370,7 @@ export default function DueList() {
                             <span>{cs.nextDate || '—'}</span>
                           </div>
                         </td>
-                        <td style={{ textAlign: 'center' }}>
+                        <td className="no-print" style={{ textAlign: 'center' }}>
                           <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px' }}>
                             <button
                               type="button"
