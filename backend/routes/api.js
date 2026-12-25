@@ -53,6 +53,13 @@ async function query(sql, params = []) {
   return rows
 }
 
+// Update/delete must receive the exact database ID. A temporary frontend ID such as
+// "PM-3001" is rejected, so it can never be turned into record 3001.
+function requireId(pattern = /^\d+$/) {
+  return (req, res, next) =>
+    pattern.test(req.params.id) ? next() : res.status(400).json({ error: 'Invalid record ID' })
+}
+
 // =====================================================================
 // 1. CLIENT MASTER APIS
 // =====================================================================
@@ -161,7 +168,7 @@ router.post('/clients', async (req, res) => {
   }
 })
 
-router.put('/clients/:id', async (req, res) => {
+router.put('/clients/:id', requireId(), async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
@@ -203,7 +210,7 @@ router.put('/clients/:id', async (req, res) => {
   }
 })
 
-router.delete('/clients/:id', async (req, res) => {
+router.delete('/clients/:id', requireId(), async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
@@ -213,7 +220,10 @@ router.delete('/clients/:id', async (req, res) => {
       return res.status(400).json({ error: 'Invalid client ID' })
     }
     await query('DELETE FROM client_extra_contacts WHERE ClientId = ?', [numericId])
-    await query('DELETE FROM clientmaster WHERE ID = ?', [numericId])
+    const result = await query('DELETE FROM clientmaster WHERE ID = ?', [numericId])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Client not found' })
+    }
     res.json({ success: true, id: String(numericId) })
   } catch (err) {
     console.error('Error deleting client:', err)
@@ -360,7 +370,7 @@ router.post('/cases', async (req, res) => {
   }
 })
 
-router.put('/cases/:id', async (req, res) => {
+router.put('/cases/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const [existing] = await query('SELECT * FROM casemaster WHERE ID = ?', [id])
@@ -436,11 +446,14 @@ router.put('/cases/:id', async (req, res) => {
   }
 })
 
-router.delete('/cases/:id', async (req, res) => {
+router.delete('/cases/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     await query('DELETE FROM casenext WHERE CaseId = ?', [id])
-    await query('DELETE FROM casemaster WHERE ID = ?', [id])
+    const result = await query('DELETE FROM casemaster WHERE ID = ?', [id])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Case not found' })
+    }
     res.json({ success: true, id })
   } catch (err) {
     console.error('Error deleting case:', err)
@@ -585,7 +598,7 @@ router.post('/reminders', async (req, res) => {
   }
 })
 
-router.put('/reminders/:id', async (req, res) => {
+router.put('/reminders/:id', requireId(), async (req, res) => {
   try {
     await ensureCaseNextOutsiderColumns()
     const { id } = req.params
@@ -639,7 +652,7 @@ router.put('/reminders/:id', async (req, res) => {
   }
 })
 
-router.delete('/reminders/:id', async (req, res) => {
+router.delete('/reminders/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const numericId = parseInt(String(id).replace(/\D/g, ''), 10)
@@ -731,7 +744,7 @@ router.post('/bills', async (req, res) => {
   }
 })
 
-router.put('/bills/:id', async (req, res) => {
+router.put('/bills/:id', requireId(), async (req, res) => {
   try {
     const numericId = parseInt(String(req.params.id).replace(/\D/g, ''), 10)
     if (!numericId) {
@@ -774,13 +787,16 @@ router.put('/bills/:id', async (req, res) => {
   }
 })
 
-router.delete('/bills/:id', async (req, res) => {
+router.delete('/bills/:id', requireId(), async (req, res) => {
   try {
     const numericId = parseInt(String(req.params.id).replace(/\D/g, ''), 10)
     if (!numericId) {
       return res.status(400).json({ error: 'Invalid bill ID' })
     }
-    await query('DELETE FROM billing WHERE ID = ?', [numericId])
+    const result = await query('DELETE FROM billing WHERE ID = ?', [numericId])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Bill not found' })
+    }
     res.json({ success: true, id: String(numericId) })
   } catch (err) {
     console.error('Error deleting bill:', err)
@@ -875,7 +891,7 @@ router.post('/payments', async (req, res) => {
   }
 })
 
-router.put('/payments/:id', async (req, res) => {
+router.put('/payments/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const numericId = parseInt(String(id).replace(/\D/g, ''), 10) || id
@@ -914,11 +930,14 @@ router.put('/payments/:id', async (req, res) => {
   }
 })
 
-router.delete('/payments/:id', async (req, res) => {
+router.delete('/payments/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const numericId = parseInt(String(id).replace(/\D/g, ''), 10) || id
-    await query('DELETE FROM payment WHERE ID = ?', [numericId])
+    const result = await query('DELETE FROM payment WHERE ID = ?', [numericId])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Payment not found' })
+    }
     res.json({ success: true, id })
   } catch (err) {
     console.error('Error deleting payment:', err)
@@ -963,7 +982,7 @@ router.post('/expense-heads', async (req, res) => {
   }
 })
 
-router.put('/expense-heads/:id', async (req, res) => {
+router.put('/expense-heads/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const headName = (req.body.name || req.body.expenseHead || '').trim()
@@ -981,7 +1000,7 @@ router.put('/expense-heads/:id', async (req, res) => {
   }
 })
 
-router.delete('/expense-heads/:id', async (req, res) => {
+router.delete('/expense-heads/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const [used] = await query('SELECT COUNT(*) as count FROM expense WHERE ExpenseId = ?', [id])
@@ -1054,7 +1073,7 @@ router.post('/expenses', async (req, res) => {
   }
 })
 
-router.put('/expenses/:id', async (req, res) => {
+router.put('/expenses/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const { headId, expenseId, paidTo, date, expenseDate, amount, remarks, details } = req.body
@@ -1086,7 +1105,7 @@ router.put('/expenses/:id', async (req, res) => {
   }
 })
 
-router.delete('/expenses/:id', async (req, res) => {
+router.delete('/expenses/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
     const result = await query('DELETE FROM expense WHERE ID = ?', [id])
@@ -1244,7 +1263,7 @@ router.post('/waiting-list', async (req, res) => {
   }
 })
 
-router.put('/waiting-list/:id', async (req, res) => {
+router.put('/waiting-list/:id', requireId(), async (req, res) => {
   try {
     await ensureWaitingListFeeColumn()
     const { id } = req.params
@@ -1341,10 +1360,13 @@ router.put('/waiting-list/:id', async (req, res) => {
   }
 })
 
-router.delete('/waiting-list/:id', async (req, res) => {
+router.delete('/waiting-list/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
-    await query('DELETE FROM waitinglist WHERE ID = ?', [id])
+    const result = await query('DELETE FROM waitinglist WHERE ID = ?', [id])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Waiting list entry not found' })
+    }
     res.json({ success: true, id })
   } catch (err) {
     console.error('Error deleting waiting list entry:', err)
@@ -1464,7 +1486,7 @@ router.post('/assistants', async (req, res) => {
   }
 })
 
-router.put('/assistants/:id', async (req, res) => {
+router.put('/assistants/:id', requireId(), async (req, res) => {
   try {
     await ensureAssistantsTable()
     const { id } = req.params
@@ -1500,7 +1522,7 @@ router.put('/assistants/:id', async (req, res) => {
   }
 })
 
-router.delete('/assistants/:id', async (req, res) => {
+router.delete('/assistants/:id', requireId(), async (req, res) => {
   try {
     await ensureAssistantsTable()
     const { id } = req.params
@@ -1573,10 +1595,13 @@ router.post('/announcements', async (req, res) => {
   }
 })
 
-router.delete('/announcements/:id', async (req, res) => {
+router.delete('/announcements/:id', requireId(), async (req, res) => {
   try {
     const { id } = req.params
-    await query('DELETE FROM announcements WHERE ID = ?', [id])
+    const result = await query('DELETE FROM announcements WHERE ID = ?', [id])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Announcement not found' })
+    }
     res.json({ success: true, id })
   } catch (err) {
     console.error('Error deleting announcement:', err)
@@ -1679,7 +1704,7 @@ router.post('/consultancy-fees', async (req, res) => {
   }
 })
 
-router.put('/consultancy-fees/:id', async (req, res) => {
+router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), async (req, res) => {
   try {
     const { id } = req.params
     const dbId = parseInt(String(id).replace(/\D/g, ''), 10) || id
@@ -1716,11 +1741,14 @@ router.put('/consultancy-fees/:id', async (req, res) => {
   }
 })
 
-router.delete('/consultancy-fees/:id', async (req, res) => {
+router.delete('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), async (req, res) => {
   try {
     const { id } = req.params
     const dbId = parseInt(String(id).replace(/\D/g, ''), 10) || id
-    await query('UPDATE clientmaster SET ConFees = 0 WHERE ID = ?', [dbId])
+    const result = await query('UPDATE clientmaster SET ConFees = 0 WHERE ID = ?', [dbId])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Consultancy fee not found' })
+    }
     await query(`DELETE FROM payment WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'`, [dbId])
     res.json({ success: true, id })
   } catch (err) {

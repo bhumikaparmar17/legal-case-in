@@ -12,7 +12,7 @@ import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
   getCases, getClients, saveCase, updateCase, deleteCase,
-  getReminders, getAppearances, saveAppearance, onStorageUpdate
+  getReminders, getAppearances, saveAppearance, onStorageUpdate, resolveServerId
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -398,10 +398,14 @@ export default function NextDateReminders() {
       const isServerReminder = reminderId && !String(reminderId).startsWith('local-')
       let updatedReminder = null
       if (isServerReminder) {
-        updatedReminder = await api.updateReminder(reminderId, payload)
+        const serverReminderId = await resolveServerId('reminder', reminderId)
+        if (!serverReminderId) throw new Error('This hearing was never saved to the database.')
+        updatedReminder = await api.updateReminder(serverReminderId, payload)
       } else {
+        const serverCaseId = await resolveServerId('case', caseObj.id)
+        if (!serverCaseId) throw new Error('This case was never saved to the database.')
         updatedReminder = await api.createReminder({
-          caseId: caseObj.id,
+          caseId: serverCaseId,
           clientName: caseObj.clientName,
           phone: caseObj.phone,
           caseNo: caseObj.caseNumber,

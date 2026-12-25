@@ -5,7 +5,7 @@
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api'
 
-function notifyApiWriteError(endpoint, method, status, message) {
+export function notifyApiWriteError(endpoint, method, status, message) {
   if (typeof window !== 'undefined' && method && method !== 'GET' && method !== 'HEAD') {
     window.dispatchEvent(
       new CustomEvent('legalcase-api-error', {
@@ -47,24 +47,31 @@ async function authFetch(url, options = {}) {
   return res
 }
 
+// A failed read returns null. A failed save/delete shows the error banner and throws,
+// so the caller can undo the change on screen.
 async function request(endpoint, options = {}) {
   const method = String(options.method || 'GET').toUpperCase()
+  const fail = (status, message) => {
+    notifyApiWriteError(endpoint, method, status, message)
+    if (method === 'GET') return null
+    throw Object.assign(new Error(message), { status, notified: true })
+  }
+
+  let res
   try {
-    const res = await authFetch(`${API_BASE}${endpoint}`, {
+    res = await authFetch(`${API_BASE}${endpoint}`, {
       cache: 'no-store',
       ...options,
     })
-    if (!res.ok) {
-      console.warn(`API ${endpoint} responded with status ${res.status}`)
-      notifyApiWriteError(endpoint, method, res.status, `Database sync failed (${res.status}) for ${method} ${endpoint}`)
-      return null
-    }
-    return await res.json()
+    if (res.ok) return await res.json()
   } catch (err) {
     console.warn(`API request ${endpoint} error:`, err.message)
-    notifyApiWriteError(endpoint, method, 0, `Network/Server error during ${method} ${endpoint}: ${err.message}`)
-    return null
+    return fail(0, `Network/Server error during ${method} ${endpoint}: ${err.message}`)
   }
+
+  console.warn(`API ${endpoint} responded with status ${res.status}`)
+  const body = await res.json().catch(() => null)
+  return fail(res.status, body?.error ? `Not saved: ${body.error}` : `Database sync failed (${res.status}) for ${method} ${endpoint}`)
 }
 
 export const api = {

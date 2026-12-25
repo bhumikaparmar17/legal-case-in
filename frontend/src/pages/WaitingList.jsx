@@ -130,15 +130,9 @@ export default function WaitingList() {
     try {
       let savedObj
       if (editingAssistantId && !String(editingAssistantId).startsWith('local-')) {
-        savedObj = await api.updateAssistant(editingAssistantId, payload).catch(() => ({
-          id: editingAssistantId,
-          ...payload,
-        }))
+        savedObj = await api.updateAssistant(editingAssistantId, payload)
       } else {
-        savedObj = await api.createAssistant(payload).catch(() => ({
-          id: editingAssistantId || `local-${Date.now()}`,
-          ...payload,
-        }))
+        savedObj = await api.createAssistant(payload)
       }
 
       const existsIdx = assistants.findIndex(
@@ -170,7 +164,8 @@ export default function WaitingList() {
   const handleDeleteAssistant = async (assistantObj) => {
     if (!assistantObj) return
     try {
-      await api.deleteAssistant(assistantObj.id).catch(() => {})
+      // "local-" entries exist only in this browser
+      if (!String(assistantObj.id).startsWith('local-')) await api.deleteAssistant(assistantObj.id)
       const nextList = assistants.filter((a) => String(a.id) !== String(assistantObj.id))
       persistAssistantsLocal(nextList)
       if (String(formData.staffName || '').trim().toLowerCase() === String(assistantObj.name || '').trim().toLowerCase()) {
@@ -1120,7 +1115,7 @@ export default function WaitingList() {
                               type="button"
                               onClick={async () => {
                                 try {
-                                  await api.deleteAssistant(selectedAssistantObj.id).catch(() => {})
+                                  if (!String(selectedAssistantObj.id).startsWith('local-')) await api.deleteAssistant(selectedAssistantObj.id)
                                   const nextList = assistants.filter((a) => a.id !== selectedAssistantObj.id)
                                   persistAssistantsLocal(nextList)
                                   setFormData((p) => ({ ...p, staffName: '' }))

@@ -1,4 +1,4 @@
-import { api } from './api.js'
+import { api, notifyApiWriteError } from './api.js'
 // ==========================================================================
 // Comprehensive Database & Persistent Storage Service for LegalCase Suite
 // Supports Clients, Cases, Payments, Due List, Daily Collections,
@@ -176,6 +176,104 @@ function writeStorage(key, data) {
   dispatchStorageEvent()
 }
 
+// ----------------- Server Sync: Temporary IDs & Undo on Failure -----------------
+// A new record shows a temporary ID until MySQL returns the real one. Updates and
+// deletes wait for the real ID, and a failed save is undone on screen.
+const pendingIds = new Map() // "kind:tempId" -> promise of the real ID (null if the save failed)
+const realIds = new Map() // "kind:tempId" -> real ID
+
+// What a real database ID looks like (plain number unless listed here)
+const SERVER_ID_FORMAT = { consultancy: /^CF-\d+$/, document: /^DOC-\d+$/, extraBrief: /^EB-\d+$/ }
+
+export async function resolveServerId(kind, id) {
+  const key = `${kind}:${id}`
+  if (pendingIds.has(key)) return pendingIds.get(key)
+  return (SERVER_ID_FORMAT[kind] || /^\d+$/).test(String(id)) ? String(id) : null
+}
+
+// ID of a linked record (e.g. the case of a new hearing) before sending it to the server
+async function linkedId(kind, id) {
+  const isTemp = pendingIds.has(`${kind}:${id}`) ||
+    (kind === 'case' && /^CS-\d+$/.test(id)) ||
+    (kind === 'expenseHead' && /^EH-\d+$/.test(id))
+  if (!isTemp) return id
+  const realId = await resolveServerId(kind, id)
+  if (!realId) throw new Error('Not saved: the linked record was not saved.')
+  return realId
+}
+
+// True if a stored record is the one known by this ID (temporary or real)
+function isRecord(kind, record, id) {
+  const wanted = String(id).toLowerCase()
+  const current = String(record.id).toLowerCase()
+  return current === wanted || current === String(realIds.get(`${kind}:${id}`) || '').toLowerCase()
+}
+
+function readList(key) {
+  const list = readStorage(key, [])
+  return Array.isArray(list) ? list : []
+}
+
+function reportSyncError(err) {
+  console.warn('MySQL sync:', err.message)
+  if (!err.notified) notifyApiWriteError('', 'POST', 0, err.message)
+}
+
+function syncCreate(kind, tempId, key, send, merge = (record, res) => ({ ...record, id: String(res.id) })) {
+  const promise = send().then((res) => {
+    realIds.set(`${kind}:${tempId}`, String(res.id))
+    writeStorage(key, readList(key).map((r) => (r.id === tempId ? merge(r, res) : r)))
+    return String(res.id)
+  }).catch((err) => {
+    writeStorage(key, readList(key).filter((r) => r.id !== tempId))
+    reportSyncError(err)
+    return null
+  })
+  pendingIds.set(`${kind}:${tempId}`, promise)
+  return promise
+}
+
+// Put the previous copy of a record back (keeping its current ID)
+function restoreRecord(kind, key, previous) {
+  writeStorage(key, readList(key).map((r) => (isRecord(kind, r, previous.id) ? { ...previous, id: r.id } : r)))
+}
+
+async function syncUpdate(kind, id, key, previous, send) {
+  try {
+    const realId = await resolveServerId(kind, id)
+    if (!realId) {
+      // A failed create has already removed the record and shown its own error
+      if (!readList(key).some((r) => isRecord(kind, r, id))) return false
+      throw new Error('This entry was never saved to the database. Delete it and add it again.')
+    }
+    await send(realId)
+    return true
+  } catch (err) {
+    restoreRecord(kind, key, previous)
+    reportSyncError(err)
+    return false
+  }
+}
+
+// `removed` and `index` let a failed delete put the record back where it was
+async function syncDelete(kind, id, key, removed, index, send) {
+  let realId = null
+  try {
+    realId = await resolveServerId(kind, id)
+    if (realId) await send(realId) // no real ID: it only ever existed on this screen
+    return true
+  } catch (err) {
+    // 404 means it is already gone from the database, so leave it removed
+    if (removed && err.status !== 404) {
+      const list = [...readList(key)]
+      list.splice(index, 0, { ...removed, id: realId || removed.id })
+      writeStorage(key, list)
+    }
+    reportSyncError(err)
+    return false
+  }
+}
+
 // -------------------------------------------------------------
 // MODULE 1: CLIENT MASTER APIS
 // -------------------------------------------------------------
@@ -231,16 +329,7 @@ export function saveClient(clientData) {
 
   const updated = [newClient, ...clients]
   writeStorage(CLIENTS_KEY, updated)
-  api.createClient(clientData).then((res) => {
-    if (res && res.id) {
-      const current = getClients()
-      const idx = current.findIndex((c) => c.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(CLIENTS_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveClient sync:', e.message))
+  syncCreate('client', newId, CLIENTS_KEY, async () => api.createClient(clientData))
   return newClient
 }
 
@@ -251,10 +340,12 @@ export function updateClient(id, clientData) {
     throw new Error(`Client with ID ${id} not found`)
   }
 
+  const previous = clients[idx]
+  let previousCases = []
   const updatedClient = {
     ...clients[idx],
     ...clientData,
-    id, // Preserve original ID
+    id: clients[idx].id, // Preserve original ID
     phone: String(clientData.phone || '').trim(),
     extraPhone: String(clientData.extraPhone || '').trim(),
     fees: Number(clientData.fees || 0),
@@ -263,7 +354,6 @@ export function updateClient(id, clientData) {
 
   clients[idx] = updatedClient
   writeStorage(CLIENTS_KEY, clients)
-  api.updateClient(id, clientData).catch((e) => console.warn('MySQL updateClient sync:', e.message))
 
   // Sync client name and phone across linked cases
   try {
@@ -272,6 +362,7 @@ export function updateClient(id, clientData) {
     const updatedCases = cases.map((cs) => {
       if (String(cs.clientId).toLowerCase() === String(id).toLowerCase()) {
         changed = true
+        previousCases.push(cs)
         return {
           ...cs,
           clientName: updatedClient.name,
@@ -287,14 +378,19 @@ export function updateClient(id, clientData) {
     console.error('Error updating linked cases:', e)
   }
 
+  syncUpdate('client', id, CLIENTS_KEY, previous, (realId) => api.updateClient(realId, clientData)).then((ok) => {
+    if (!ok) previousCases.forEach((cs) => restoreRecord('case', CASES_KEY, cs))
+  })
+
   return updatedClient
 }
 
 export function deleteClient(id) {
   const clients = getClients()
-  const filtered = clients.filter((c) => String(c.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(CLIENTS_KEY, filtered)
-  api.deleteClient(id).catch((e) => console.warn('MySQL deleteClient sync:', e.message))
+  const index = clients.findIndex((c) => isRecord('client', c, id))
+  const removed = clients[index]
+  writeStorage(CLIENTS_KEY, clients.filter((c) => !isRecord('client', c, id)))
+  syncDelete('client', id, CLIENTS_KEY, removed, index, (realId) => api.deleteClient(realId))
   return true
 }
 
@@ -369,8 +465,14 @@ export function saveBulkCases(casesArray) {
   const updated = [...newCases, ...existing]
   writeStorage(CASES_KEY, updated)
 
-  // Persist to MySQL backend
-  api.createBulkCases(newCases).catch((err) => console.warn('Bulk cases save error:', err))
+  // Persist to MySQL backend, then reload so the new cases get their real IDs
+  api.createBulkCases(newCases).catch((err) => {
+    const tempIds = new Set(newCases.map((c) => c.id))
+    writeStorage(CASES_KEY, readList(CASES_KEY).filter((c) => !tempIds.has(c.id)))
+    reportSyncError(err)
+  }).then(() => api.getCases()).then((fresh) => {
+    if (Array.isArray(fresh)) writeStorage(CASES_KEY, fresh)
+  })
 
   return newCases
 }
@@ -402,6 +504,13 @@ export function saveCase(caseData) {
     updatedAt: new Date().toISOString(),
   }
 
+  const updated = [newCase, ...cases]
+  writeStorage(CASES_KEY, updated)
+  syncCreate('case', newId, CASES_KEY, async () => api.createCase({
+    ...caseData,
+    clientId: await linkedId('client', caseData.clientId),
+  }))
+
   // If initial paidAmount > 0, automatically record initial payment entry
   if (paidAmount > 0) {
     savePayment({
@@ -418,18 +527,6 @@ export function saveCase(caseData) {
     }, false) // skip case update since we already computed it
   }
 
-  const updated = [newCase, ...cases]
-  writeStorage(CASES_KEY, updated)
-  api.createCase(caseData).then((res) => {
-    if (res && res.id) {
-      const current = getCases()
-      const idx = current.findIndex((c) => c.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(CASES_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveCase sync:', e.message))
   return newCase
 }
 
@@ -446,10 +543,11 @@ export function updateCase(id, caseData) {
   const totalFees = Number(caseData.totalFees !== undefined ? caseData.totalFees : cases[idx].totalFees || 0)
   const dueAmount = Math.max(0, totalFees - calculatedPaid)
 
+  const previous = cases[idx]
   const updatedCase = {
     ...cases[idx],
     ...caseData,
-    id, // CRITICAL: Preserve existing Case ID
+    id: cases[idx].id, // CRITICAL: Preserve existing Case ID
     totalFees,
     paidAmount: calculatedPaid,
     dueAmount,
@@ -458,15 +556,19 @@ export function updateCase(id, caseData) {
 
   cases[idx] = updatedCase
   writeStorage(CASES_KEY, cases)
-  api.updateCase(id, caseData).catch((e) => console.warn('MySQL updateCase sync:', e.message))
+  syncUpdate('case', id, CASES_KEY, previous, async (realId) => api.updateCase(realId, {
+    ...caseData,
+    ...(caseData.clientId !== undefined && { clientId: await linkedId('client', caseData.clientId) }),
+  }))
   return updatedCase
 }
 
 export function deleteCase(id) {
   const cases = getCases()
-  const filtered = cases.filter((c) => String(c.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(CASES_KEY, filtered)
-  api.deleteCase(id).catch((e) => console.warn('MySQL deleteCase sync:', e.message))
+  const index = cases.findIndex((c) => isRecord('case', c, id))
+  const removed = cases[index]
+  writeStorage(CASES_KEY, cases.filter((c) => !isRecord('case', c, id)))
+  syncDelete('case', id, CASES_KEY, removed, index, (realId) => api.deleteCase(realId))
   return true
 }
 
@@ -493,13 +595,14 @@ export function clearCaseDue(caseId) {
   const idx = cases.findIndex((c) => String(c.id).toLowerCase() === String(caseId).toLowerCase())
   if (idx === -1) return false
 
+  const previous = { ...cases[idx] }
   const paid = Number(cases[idx].paidAmount || 0)
   cases[idx].totalFees = paid
   cases[idx].dueAmount = 0
   cases[idx].updatedAt = new Date().toISOString()
 
   writeStorage(CASES_KEY, cases)
-  api.updateCase(cases[idx].id, { totalFees: paid }).catch((e) => console.warn('MySQL clearCaseDue sync:', e.message))
+  syncUpdate('case', previous.id, CASES_KEY, previous, (realId) => api.updateCase(realId, { totalFees: paid }))
   return cases[idx]
 }
 
@@ -564,16 +667,12 @@ export function savePayment(paymentData, updateCaseRecord = true) {
     remarks: paymentData.remarks || paymentData.details || paymentData.mode || 'Payment',
     details: paymentData.remarks || paymentData.details || paymentData.mode || 'Payment',
   }
-  api.createPayment(apiPayload).then((res) => {
-    if (res && res.id) {
-      const current = getPayments()
-      const idx = current.findIndex((p) => p.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(PAYMENTS_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL savePayment sync:', e.message))
+  syncCreate('payment', newId, PAYMENTS_KEY, async () => {
+    if (paymentData.caseId) await linkedId('case', paymentData.caseId) // stop if the case was not saved
+    return api.createPayment({ ...apiPayload, clientId: await linkedId('client', apiPayload.clientId) })
+  }).then((realId) => {
+    if (!realId && paymentData.caseId) recalculateCaseFinancials(paymentData.caseId)
+  })
 
   return newPayment
 }
@@ -585,10 +684,11 @@ export function updatePayment(id, paymentData) {
     throw new Error(`Payment ${id} not found`)
   }
 
+  const previous = payments[idx]
   const updatedPayment = {
     ...payments[idx],
     ...paymentData,
-    id,
+    id: payments[idx].id,
     amount: Number(paymentData.amount || 0),
     updatedAt: new Date().toISOString(),
   }
@@ -601,26 +701,30 @@ export function updatePayment(id, paymentData) {
   }
 
   // Persist update to MySQL Payment table
-  api.updatePayment(id, {
-    clientId: updatedPayment.clientId,
+  syncUpdate('payment', id, PAYMENTS_KEY, previous, async (realId) => api.updatePayment(realId, {
+    clientId: await linkedId('client', updatedPayment.clientId),
     paymentDate: updatedPayment.paymentDate,
     amount: updatedPayment.amount,
     paidAmount: updatedPayment.amount,
     remarks: updatedPayment.remarks || updatedPayment.details || updatedPayment.mode || '',
     details: updatedPayment.remarks || updatedPayment.details || updatedPayment.mode || '',
-  }).catch((e) => console.warn('MySQL updatePayment sync:', e.message))
+  })).then((ok) => {
+    if (!ok && previous.caseId) recalculateCaseFinancials(previous.caseId)
+  })
 
   return updatedPayment
 }
 
 export function deletePayment(id) {
   const payments = getPayments()
-  const target = payments.find((p) => String(p.id).toLowerCase() === String(id).toLowerCase())
+  const index = payments.findIndex((p) => isRecord('payment', p, id))
+  const target = payments[index]
   if (!target) return false
 
-  const filtered = payments.filter((p) => String(p.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(PAYMENTS_KEY, filtered)
-  api.deletePayment(id).catch((e) => console.warn('MySQL deletePayment sync:', e.message))
+  writeStorage(PAYMENTS_KEY, payments.filter((p) => !isRecord('payment', p, id)))
+  syncDelete('payment', id, PAYMENTS_KEY, target, index, (realId) => api.deletePayment(realId)).then((ok) => {
+    if (!ok && target.caseId) recalculateCaseFinancials(target.caseId)
+  })
 
   if (target.caseId) {
     recalculateCaseFinancials(target.caseId)
@@ -692,16 +796,10 @@ export function saveBill(billData) {
 
   const updated = [newBill, ...bills]
   writeStorage(BILLS_KEY, updated)
-  api.createBill(billData).then((res) => {
-    if (res && res.id) {
-      const current = getBills()
-      const idx = current.findIndex((b) => b.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(BILLS_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveBill sync:', e.message))
+  syncCreate('bill', newId, BILLS_KEY, async () => api.createBill({
+    ...billData,
+    clientId: await linkedId('client', billData.clientId),
+  }))
   return newBill
 }
 
@@ -720,6 +818,7 @@ export function updateBill(id, billData) {
   const paidAmount = billData.paidAmount !== undefined ? Number(billData.paidAmount) : computedPaid
   const dueAmount = Math.max(0, totalAmount - paidAmount)
 
+  const previous = bills[idx]
   bills[idx] = {
     ...bills[idx],
     ...billData,
@@ -736,13 +835,17 @@ export function updateBill(id, billData) {
   }
 
   writeStorage(BILLS_KEY, bills)
-  api.updateBill(bills[idx].id, {
+  const payload = {
     ...bills[idx],
     amount: totalAmount,
     totalAmount,
     totalBillAmount: totalAmount,
     details: billData.description || billData.details || billData.remarks || '',
-  }).catch((e) => console.warn('MySQL updateBill sync:', e.message))
+  }
+  syncUpdate('bill', previous.id, BILLS_KEY, previous, async (realId) => api.updateBill(realId, {
+    ...payload,
+    clientId: await linkedId('client', payload.clientId),
+  }))
   return bills[idx]
 }
 
@@ -756,9 +859,9 @@ export function deleteBill(id) {
     throw new Error(`Cannot delete Bill ${target.billNumber} because it has ${payments.length} payment receipt(s) recorded against it. Remove payments first.`)
   }
 
-  const filtered = bills.filter((b) => b.id !== target.id)
-  writeStorage(BILLS_KEY, filtered)
-  api.deleteBill(id).catch((e) => console.warn('MySQL deleteBill sync:', e.message))
+  const index = bills.indexOf(target)
+  writeStorage(BILLS_KEY, bills.filter((b) => b.id !== target.id))
+  syncDelete('bill', target.id, BILLS_KEY, target, index, (realId) => api.deleteBill(realId))
   return true
 }
 
@@ -812,8 +915,8 @@ export function saveAppearance(entryData) {
 
   // Persist to MySQL CaseNext hearing records
   const appearanceDate = entryData.appearanceDate || entryData.nextDate || new Date().toISOString().split('T')[0]
-  api.createReminder({
-    caseId: entryData.caseId,
+  const send = async () => api.createReminder({
+    caseId: await linkedId('case', entryData.caseId),
     clientName: entryData.clientName,
     phone: entryData.phone,
     nextDate: appearanceDate,
@@ -821,7 +924,11 @@ export function saveAppearance(entryData) {
     courtName: entryData.courtName || '',
     ppName: entryData.ppName || '',
     otherAc: entryData.otherCaseNumber || '',
-  }).catch((e) => console.warn('MySQL saveAppearance sync:', e.message))
+  })
+  send().catch((err) => {
+    writeStorage(APPEARANCES_KEY, getAppearances().filter((a) => a.id !== newId))
+    reportSyncError(err)
+  })
 
   return newEntry
 }
@@ -1039,16 +1146,7 @@ export function saveExpenseHead(headData) {
 
   const updated = [newHead, ...heads]
   writeStorage(EXPENSE_HEADS_KEY, updated)
-  api.createExpenseHead(headData).then((res) => {
-    if (res && res.id) {
-      const current = getExpenseHeads()
-      const idx = current.findIndex((h) => h.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(EXPENSE_HEADS_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveExpenseHead sync:', e.message))
+  syncCreate('expenseHead', newId, EXPENSE_HEADS_KEY, async () => api.createExpenseHead(headData))
   return newHead
 }
 
@@ -1057,9 +1155,10 @@ export function updateExpenseHead(id, headData) {
   const idx = heads.findIndex((h) => String(h.id).toLowerCase() === String(id).toLowerCase())
   if (idx === -1) throw new Error(`Expense Head ${id} not found`)
 
-  heads[idx] = { ...heads[idx], ...headData, id }
+  const previous = heads[idx]
+  heads[idx] = { ...heads[idx], ...headData, id: previous.id }
   writeStorage(EXPENSE_HEADS_KEY, heads)
-  api.updateExpenseHead(id, headData).catch((e) => console.warn('MySQL updateExpenseHead sync:', e.message))
+  syncUpdate('expenseHead', id, EXPENSE_HEADS_KEY, previous, (realId) => api.updateExpenseHead(realId, headData))
   return heads[idx]
 }
 
@@ -1071,14 +1170,22 @@ export function deleteExpenseHead(id) {
   }
 
   const heads = getExpenseHeads()
-  const filtered = heads.filter((h) => String(h.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(EXPENSE_HEADS_KEY, filtered)
-  api.deleteExpenseHead(id).catch((e) => console.warn('MySQL deleteExpenseHead sync:', e.message))
+  const index = heads.findIndex((h) => isRecord('expenseHead', h, id))
+  const removed = heads[index]
+  writeStorage(EXPENSE_HEADS_KEY, heads.filter((h) => !isRecord('expenseHead', h, id)))
+  syncDelete('expenseHead', id, EXPENSE_HEADS_KEY, removed, index, (realId) => api.deleteExpenseHead(realId))
   return true
 }
 
 export function getExpenses() {
   return readStorage(EXPENSES_KEY, SEED_EXPENSES)
+}
+
+async function withHeadId(expenseData) {
+  return {
+    ...expenseData,
+    ...(expenseData.headId && { headId: await linkedId('expenseHead', expenseData.headId) }),
+  }
 }
 
 export function saveExpense(expenseData) {
@@ -1103,16 +1210,7 @@ export function saveExpense(expenseData) {
 
   const updated = [newExpense, ...expenses]
   writeStorage(EXPENSES_KEY, updated)
-  api.createExpense(expenseData).then((res) => {
-    if (res && res.id) {
-      const current = getExpenses()
-      const idx = current.findIndex((ex) => ex.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(EXPENSES_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveExpense sync:', e.message))
+  syncCreate('expense', newId, EXPENSES_KEY, async () => api.createExpense(await withHeadId(expenseData)))
   return newExpense
 }
 
@@ -1121,23 +1219,25 @@ export function updateExpense(id, expenseData) {
   const idx = expenses.findIndex((e) => String(e.id).toLowerCase() === String(id).toLowerCase())
   if (idx === -1) throw new Error(`Expense ${id} not found`)
 
+  const previous = expenses[idx]
   expenses[idx] = {
     ...expenses[idx],
     ...expenseData,
-    id,
+    id: previous.id,
     amount: Number(expenseData.amount || 0),
     updatedAt: new Date().toISOString(),
   }
   writeStorage(EXPENSES_KEY, expenses)
-  api.updateExpense(id, expenseData).catch((e) => console.warn('MySQL updateExpense sync:', e.message))
+  syncUpdate('expense', id, EXPENSES_KEY, previous, async (realId) => api.updateExpense(realId, await withHeadId(expenseData)))
   return expenses[idx]
 }
 
 export function deleteExpense(id) {
   const expenses = getExpenses()
-  const filtered = expenses.filter((e) => String(e.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(EXPENSES_KEY, filtered)
-  api.deleteExpense(id).catch((e) => console.warn('MySQL deleteExpense sync:', e.message))
+  const index = expenses.findIndex((e) => isRecord('expense', e, id))
+  const removed = expenses[index]
+  writeStorage(EXPENSES_KEY, expenses.filter((e) => !isRecord('expense', e, id)))
+  syncDelete('expense', id, EXPENSES_KEY, removed, index, (realId) => api.deleteExpense(realId))
   return true
 }
 
@@ -1184,7 +1284,7 @@ export function saveConsultancyFee(feeData) {
       if (num > maxNum) maxNum = num
     }
   })
-  const newId = `CF-${maxNum + 1}`
+  const newId = `CF-NEW-${maxNum + 1}` // temporary: must not look like a real CF- ID
   const receiptNo = `REC-CF-${maxNum + 1}`
 
   // IMPORTANT: NO CASE ID GENERATED
@@ -1201,28 +1301,19 @@ export function saveConsultancyFee(feeData) {
   writeStorage(CONSULTANCY_KEY, updated)
 
   // Sync to MySQL ClientMaster & Payment via Backend API
-  api.createConsultancyFee({
+  syncCreate('consultancy', newId, CONSULTANCY_KEY, async () => api.createConsultancyFee({
     clientName: newEntry.clientName,
     phone: newEntry.phone,
     consultationDate: newEntry.consultationDate,
     amount: newEntry.amount,
     paymentMode: newEntry.paymentMode || 'Cash',
     remarks: newEntry.remarks || '',
-  }).then((res) => {
-    if (res && res.id) {
-      const current = getConsultancyFees()
-      const idx = current.findIndex((f) => f.id === newId)
-      if (idx !== -1) {
-        current[idx] = {
-          ...current[idx],
-          id: String(res.id),
-          receiptNo: res.receiptNo || `REC-${res.id}`,
-          dbId: res.dbId,
-        }
-        writeStorage(CONSULTANCY_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveConsultancyFee sync:', e.message))
+  }), (record, res) => ({
+    ...record,
+    id: String(res.id),
+    receiptNo: res.receiptNo || `REC-${res.id}`,
+    dbId: res.dbId,
+  }))
 
   return newEntry
 }
@@ -1232,33 +1323,36 @@ export function updateConsultancyFee(id, feeData) {
   const idx = fees.findIndex((f) => String(f.id).toLowerCase() === String(id).toLowerCase())
   if (idx === -1) throw new Error(`Consultancy entry ${id} not found`)
 
+  const previous = fees[idx]
   fees[idx] = {
     ...fees[idx],
     ...feeData,
-    id,
+    id: previous.id,
     amount: Number(feeData.amount || 0),
     updatedAt: new Date().toISOString(),
   }
   writeStorage(CONSULTANCY_KEY, fees)
 
   // Sync update to MySQL
-  api.updateConsultancyFee(id, {
+  const payload = {
     clientName: fees[idx].clientName,
     phone: fees[idx].phone,
     consultationDate: fees[idx].consultationDate,
     amount: fees[idx].amount,
     paymentMode: fees[idx].paymentMode,
     remarks: fees[idx].remarks,
-  }).catch((e) => console.warn('MySQL updateConsultancyFee sync:', e.message))
+  }
+  syncUpdate('consultancy', id, CONSULTANCY_KEY, previous, (realId) => api.updateConsultancyFee(realId, payload))
 
   return fees[idx]
 }
 
 export function deleteConsultancyFee(id) {
   const fees = getConsultancyFees()
-  const filtered = fees.filter((f) => String(f.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(CONSULTANCY_KEY, filtered)
-  api.deleteConsultancyFee(id).catch((e) => console.warn('MySQL deleteConsultancyFee sync:', e.message))
+  const index = fees.findIndex((f) => isRecord('consultancy', f, id))
+  const removed = fees[index]
+  writeStorage(CONSULTANCY_KEY, fees.filter((f) => !isRecord('consultancy', f, id)))
+  syncDelete('consultancy', id, CONSULTANCY_KEY, removed, index, (realId) => api.deleteConsultancyFee(realId))
   return true
 }
 
@@ -1285,7 +1379,7 @@ export async function saveDocument(docData) {
       if (num > maxNum) maxNum = num
     }
   })
-  const newId = `DOC-${maxNum + 1}`
+  const newId = `DOC-NEW-${maxNum + 1}`
 
   const now = new Date()
   const dateStr = `${now.toISOString().split('T')[0]} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
@@ -1317,7 +1411,7 @@ export async function saveDocument(docData) {
   writeStorage(DOCUMENTS_META_KEY, updated)
 
   // Persist file and metadata to Backend API & MySQL audit log
-  api.uploadDocument({
+  syncCreate('document', newId, DOCUMENTS_META_KEY, async () => api.uploadDocument({
     entityType: docRecord.entityType,
     associatedId: docRecord.associatedId,
     idNumber: docRecord.idNumber,
@@ -1327,20 +1421,13 @@ export async function saveDocument(docData) {
     fileType: docRecord.fileType,
     fileData: docData.fileData || null,
     remarks: docRecord.remarks,
-  }).then((res) => {
-    if (res && res.id) {
-      const current = getDocuments()
-      const idx = current.findIndex((d) => d.id === newId)
-      if (idx !== -1) {
-        current[idx] = {
-          ...current[idx],
-          id: String(res.id),
-          downloadUrl: res.downloadUrl || current[idx].downloadUrl,
-        }
-        writeStorage(DOCUMENTS_META_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('Backend uploadDocument sync:', e.message))
+  }), (record, res) => ({
+    ...record,
+    id: String(res.id),
+    downloadUrl: res.downloadUrl || record.downloadUrl,
+  })).then((realId) => {
+    if (!realId) idbDeleteDocument(newId)
+  })
 
   return docRecord
 }
@@ -1364,11 +1451,14 @@ export async function getDocumentById(id) {
 }
 
 export async function deleteDocument(id) {
-  await idbDeleteDocument(id)
   const docs = getDocuments()
-  const filtered = docs.filter((d) => String(d.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(DOCUMENTS_META_KEY, filtered)
-  api.deleteDocument(id).catch((e) => console.warn('Backend deleteDocument sync:', e.message))
+  const index = docs.findIndex((d) => isRecord('document', d, id))
+  const removed = docs[index]
+  writeStorage(DOCUMENTS_META_KEY, docs.filter((d) => !isRecord('document', d, id)))
+  // The browser copy of the file is removed only after the server delete succeeds
+  syncDelete('document', id, DOCUMENTS_META_KEY, removed, index, (realId) => api.deleteDocument(realId)).then((ok) => {
+    if (ok) idbDeleteDocument(id)
+  })
   return true
 }
 
@@ -1377,19 +1467,6 @@ export async function deleteDocument(id) {
 // -------------------------------------------------------------
 export function getReminders() {
   return readStorage(REMINDERS_KEY, SEED_REMINDERS)
-}
-
-const pendingReminderCreates = new Map()
-const resolvedReminderIds = new Map()
-
-async function resolveReminderServerId(id) {
-  const key = String(id)
-  if (resolvedReminderIds.has(key)) return resolvedReminderIds.get(key)
-  if (pendingReminderCreates.has(key)) {
-    const serverId = await pendingReminderCreates.get(key)
-    if (serverId) return serverId
-  }
-  return key
 }
 
 export function saveReminder(reminderData) {
@@ -1417,35 +1494,17 @@ export function saveReminder(reminderData) {
 
   const updated = [newReminder, ...reminders]
   writeStorage(REMINDERS_KEY, updated)
-  const createPromise = api.createReminder({
+  syncCreate('reminder', newId, REMINDERS_KEY, async () => api.createReminder({
     ...reminderData,
+    caseId: isOutsiderFlag ? '' : await linkedId('case', reminderData.caseId),
     isOutsider: isOutsiderFlag,
     nextDate: reminderData.date || reminderData.nextDate,
     for: reminderData.reasons || reminderData.for,
-  }).then((res) => {
-    if (res && res.id) {
-      const realId = String(res.id)
-      resolvedReminderIds.set(newId, realId)
-      const current = getReminders()
-      const idx = current.findIndex((r) => r.id === newId)
-      if (idx !== -1) {
-        current[idx] = {
-          ...current[idx],
-          id: realId,
-          isOutsider: Boolean(res.isOutsider ?? isOutsiderFlag),
-        }
-        writeStorage(REMINDERS_KEY, current)
-      }
-      return realId
-    }
-    return null
-  }).catch((e) => {
-    console.warn('MySQL saveReminder sync:', e.message)
-    return null
-  }).finally(() => {
-    pendingReminderCreates.delete(newId)
-  })
-  pendingReminderCreates.set(newId, createPromise)
+  }), (record, res) => ({
+    ...record,
+    id: String(res.id),
+    isOutsider: Boolean(res.isOutsider ?? isOutsiderFlag),
+  }))
   return newReminder
 }
 
@@ -1454,24 +1513,23 @@ export function updateReminder(id, reminderData) {
   const idx = reminders.findIndex((r) => String(r.id).toLowerCase() === String(id).toLowerCase())
   if (idx === -1) throw new Error(`Reminder ${id} not found`)
 
-  reminders[idx] = { ...reminders[idx], ...reminderData, id, updatedAt: new Date().toISOString() }
+  const previous = reminders[idx]
+  reminders[idx] = { ...previous, ...reminderData, id: previous.id, updatedAt: new Date().toISOString() }
   writeStorage(REMINDERS_KEY, reminders)
-  resolveReminderServerId(id).then((serverId) =>
-    api.updateReminder(serverId, {
-      ...reminderData,
-      nextDate: reminderData.date || reminderData.nextDate,
-      for: reminderData.reasons || reminderData.for,
-    })
-  ).catch((e) => console.warn('MySQL updateReminder sync:', e.message))
+  syncUpdate('reminder', id, REMINDERS_KEY, previous, (realId) => api.updateReminder(realId, {
+    ...reminderData,
+    nextDate: reminderData.date || reminderData.nextDate,
+    for: reminderData.reasons || reminderData.for,
+  }))
   return reminders[idx]
 }
 
 export function deleteReminder(id) {
   const reminders = getReminders()
-  const filtered = reminders.filter((r) => String(r.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(REMINDERS_KEY, filtered)
-  resolveReminderServerId(id).then((serverId) => api.deleteReminder(serverId))
-    .catch((e) => console.warn('MySQL deleteReminder sync:', e.message))
+  const index = reminders.findIndex((r) => isRecord('reminder', r, id))
+  const removed = reminders[index]
+  writeStorage(REMINDERS_KEY, reminders.filter((r) => !isRecord('reminder', r, id)))
+  syncDelete('reminder', id, REMINDERS_KEY, removed, index, (realId) => api.deleteReminder(realId))
   return true
 }
 
@@ -1499,7 +1557,7 @@ export function saveExtraBrief(briefData) {
       if (num > maxNum) maxNum = num
     }
   })
-  const newId = `EB-${maxNum + 1}`
+  const newId = `EB-NEW-${maxNum + 1}`
 
   const newBrief = {
     ...briefData,
@@ -1513,16 +1571,7 @@ export function saveExtraBrief(briefData) {
   writeStorage(EXTRA_BRIEFS_KEY, updated)
 
   // Persist to Backend API & MySQL clientinformation
-  api.createExtraBrief(newBrief).then((res) => {
-    if (res && res.id) {
-      const current = getExtraBriefs()
-      const idx = current.findIndex((b) => b.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(EXTRA_BRIEFS_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('Backend saveExtraBrief sync:', e.message))
+  syncCreate('extraBrief', newId, EXTRA_BRIEFS_KEY, async () => api.createExtraBrief(newBrief))
 
   return newBrief
 }
@@ -1532,26 +1581,29 @@ export function updateExtraBrief(id, briefData) {
   const idx = briefs.findIndex((b) => String(b.id).toLowerCase() === String(id).toLowerCase())
   if (idx === -1) throw new Error(`Extra Brief ${id} not found`)
 
+  const previous = briefs[idx]
   briefs[idx] = {
     ...briefs[idx],
     ...briefData,
-    id,
+    id: previous.id,
     hasIdNumber: !!briefData.hasIdNumber,
     idNumber: briefData.hasIdNumber ? String(briefData.idNumber || '').trim() : '',
     updatedAt: new Date().toISOString(),
   }
   writeStorage(EXTRA_BRIEFS_KEY, briefs)
 
-  api.updateExtraBrief(id, briefs[idx]).catch((e) => console.warn('Backend updateExtraBrief sync:', e.message))
+  const payload = briefs[idx]
+  syncUpdate('extraBrief', id, EXTRA_BRIEFS_KEY, previous, (realId) => api.updateExtraBrief(realId, payload))
 
   return briefs[idx]
 }
 
 export function deleteExtraBrief(id) {
   const briefs = getExtraBriefs()
-  const filtered = briefs.filter((b) => String(b.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(EXTRA_BRIEFS_KEY, filtered)
-  api.deleteExtraBrief(id).catch((e) => console.warn('Backend deleteExtraBrief sync:', e.message))
+  const index = briefs.findIndex((b) => isRecord('extraBrief', b, id))
+  const removed = briefs[index]
+  writeStorage(EXTRA_BRIEFS_KEY, briefs.filter((b) => !isRecord('extraBrief', b, id)))
+  syncDelete('extraBrief', id, EXTRA_BRIEFS_KEY, removed, index, (realId) => api.deleteExtraBrief(realId))
   return true
 }
 
@@ -1597,25 +1649,12 @@ export function saveWaitingListEntry(entryData, onSyncError) {
 
   const updated = [...list, newEntry]
   writeStorage(WAITING_LIST_KEY, updated)
-  api.createWaitingListEntry({ ...entryData, consultancyFee: feeVal, staffName: staffVal }).then((res) => {
-    if (res && res.id) {
-      const current = getWaitingList()
-      const idx = current.findIndex((w) => w.id === newId)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(WAITING_LIST_KEY, current)
-      }
-    }
-  }).catch((e) => {
-    const msg = String(e.message || '')
-    if (msg.toLowerCase().includes('already registered')) {
-      const current = getWaitingList().filter((w) => w.id !== newId)
-      writeStorage(WAITING_LIST_KEY, current)
-      if (typeof onSyncError === 'function') {
-        onSyncError(msg)
-      }
-    } else {
-      console.warn('MySQL saveWaitingListEntry sync:', msg)
+  syncCreate('waiting', newId, WAITING_LIST_KEY, async () => {
+    try {
+      return await api.createWaitingListEntry({ ...entryData, consultancyFee: feeVal, staffName: staffVal })
+    } catch (err) {
+      if (err.status === 409 && typeof onSyncError === 'function') onSyncError(err.message)
+      throw err
     }
   })
   return newEntry
@@ -1638,9 +1677,10 @@ export function updateWaitingListEntry(id, entryData) {
         registeredBy: String(entryData.staffName ?? entryData.registeredBy ?? '').trim(),
       }
     : {}
-  list[idx] = { ...list[idx], ...entryData, ...feePatch, ...staffPatch, id, updatedAt: new Date().toISOString() }
+  const previous = list[idx]
+  list[idx] = { ...previous, ...entryData, ...feePatch, ...staffPatch, id: previous.id, updatedAt: new Date().toISOString() }
   writeStorage(WAITING_LIST_KEY, list)
-  api.updateWaitingListEntry(id, { ...entryData, ...feePatch, ...staffPatch }).catch((e) => console.warn('MySQL updateWaitingListEntry sync:', e.message))
+  syncUpdate('waiting', id, WAITING_LIST_KEY, previous, (realId) => api.updateWaitingListEntry(realId, { ...entryData, ...feePatch, ...staffPatch }))
   return list[idx]
 }
 
@@ -1650,20 +1690,23 @@ export function toggleWaitingListPriority(id) {
   if (idx === -1) throw new Error(`Waiting list item ${id} not found`)
   const current = list[idx].consultancyType === 'Emergency' ? 'Emergency' : 'Conference'
   const nextType = current === 'Emergency' ? 'Conference' : 'Emergency'
-  list[idx] = { ...list[idx], consultancyType: nextType, updatedAt: new Date().toISOString() }
+  const previous = list[idx]
+  const { status } = previous
+  list[idx] = { ...previous, consultancyType: nextType, updatedAt: new Date().toISOString() }
   writeStorage(WAITING_LIST_KEY, list)
-  api.updateWaitingListEntry(id, {
-    status: list[idx].status,
+  syncUpdate('waiting', id, WAITING_LIST_KEY, previous, (realId) => api.updateWaitingListEntry(realId, {
+    status,
     consultancyType: nextType,
-  }).catch((e) => console.warn('MySQL toggleWaitingListPriority sync:', e.message))
+  }))
   return list[idx]
 }
 
 export function deleteWaitingListEntry(id) {
   const list = getWaitingList()
-  const filtered = list.filter((w) => String(w.id).toLowerCase() !== String(id).toLowerCase())
-  writeStorage(WAITING_LIST_KEY, filtered)
-  api.deleteWaitingListEntry(id).catch((e) => console.warn('MySQL deleteWaitingListEntry sync:', e.message))
+  const index = list.findIndex((w) => isRecord('waiting', w, id))
+  const removed = list[index]
+  writeStorage(WAITING_LIST_KEY, list.filter((w) => !isRecord('waiting', w, id)))
+  syncDelete('waiting', id, WAITING_LIST_KEY, removed, index, (realId) => api.deleteWaitingListEntry(realId))
   return true
 }
 
@@ -1685,25 +1728,16 @@ export function saveAnnouncement(noticeData) {
   }
   const updated = [newNotice, ...list]
   writeStorage(ANNOUNCEMENTS_KEY, updated)
-  api.createAnnouncement(noticeData).then((res) => {
-    if (res && res.id) {
-      const current = getAnnouncements()
-      const idx = current.findIndex((a) => a.id === newNotice.id)
-      if (idx !== -1) {
-        current[idx] = { ...current[idx], id: String(res.id) }
-        writeStorage(ANNOUNCEMENTS_KEY, current)
-      }
-    }
-  }).catch((e) => console.warn('MySQL saveAnnouncement sync:', e.message))
+  syncCreate('announcement', newNotice.id, ANNOUNCEMENTS_KEY, async () => api.createAnnouncement(noticeData))
   return newNotice
 }
 
 export function deleteAnnouncement(id) {
   const list = getAnnouncements()
-  const filtered = list.filter((a) => String(a.id) !== String(id))
-  const finalNotices = filtered.length > 0 ? filtered : SEED_ANNOUNCEMENTS
-  writeStorage(ANNOUNCEMENTS_KEY, finalNotices)
-  api.deleteAnnouncement(id).catch((e) => console.warn('MySQL deleteAnnouncement sync:', e.message))
+  const index = list.findIndex((a) => isRecord('announcement', a, id))
+  const removed = list[index]
+  writeStorage(ANNOUNCEMENTS_KEY, list.filter((a) => !isRecord('announcement', a, id)))
+  syncDelete('announcement', id, ANNOUNCEMENTS_KEY, removed, index, (realId) => api.deleteAnnouncement(realId))
   return true
 }
 
