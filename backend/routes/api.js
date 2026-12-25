@@ -7,20 +7,12 @@ const db = require('../config/db')
 const { createToken, requireAuth } = require('../middleware/auth')
 const { officeDate, officeDateTime } = require('../utils/officeDate')
 const { checkAmounts, requireName } = require('../utils/validate')
+const { DATA_DIR, UPLOADS_DOCS_DIR } = require('../utils/storagePaths')
 const { limitLogin } = require('../middleware/loginLimiter')
 const { hashPassword, verifyPassword, isLegacyHash } = require('../utils/password')
 
 // Every route below needs a login token, except the public ones listed in middleware/auth.js
 router.use(requireAuth)
-
-const DATA_DIR = path.join(__dirname, '..', 'data')
-const UPLOADS_DOCS_DIR = path.join(__dirname, '..', 'uploads', 'documents')
-
-function ensureDir(dir) {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true })
-}
-ensureDir(DATA_DIR)
-ensureDir(UPLOADS_DOCS_DIR)
 
 function readJsonFile(filePath, defaultVal = []) {
   try {
@@ -2084,19 +2076,24 @@ router.delete('/extra-briefs/:id', async (req, res) => {
 // =====================================================================
 const DOCUMENTS_FILE = path.join(DATA_DIR, 'documents.json')
 
+// Lists carry only the details of each document; the file itself comes from /documents/:id
+function withoutFile({ fileData, downloadUrl, ...details }) {
+  return { ...details, downloadUrl: String(downloadUrl || '').startsWith('data:') ? '#' : downloadUrl }
+}
+
 router.get('/documents', async (req, res) => {
   try {
     const { filterId } = req.query
     const docs = readJsonFile(DOCUMENTS_FILE, [])
     if (!filterId) {
-      return res.json(docs)
+      return res.json(docs.map(withoutFile))
     }
     const f = String(filterId).toLowerCase()
     const filtered = docs.filter((d) =>
       String(d.associatedId || '').toLowerCase() === f ||
       String(d.idNumber || '').toLowerCase() === f
     )
-    res.json(filtered)
+    res.json(filtered.map(withoutFile))
   } catch (err) {
     console.error('Error fetching documents:', err)
     res.status(500).json({ error: 'Failed to fetch documents' })
@@ -2113,7 +2110,7 @@ router.get('/documents/:id', async (req, res) => {
     }
 
     // If fileData is not stored directly in JSON, read from disk if available
-    let fileData = found.fileData || null
+    let fileData = found.fileData || (String(found.downloadUrl || '').startsWith('data:') ? found.downloadUrl : null)
     if (!fileData && found.fileName) {
       const diskPath = path.join(UPLOADS_DOCS_DIR, found.fileName)
       if (fs.existsSync(diskPath)) {
@@ -2501,7 +2498,7 @@ router.get('/sync', async (req, res) => {
         announcements,
         consultancyFees,
         extraBriefs,
-        documents,
+        documents: documents.map(withoutFile),
       }
     })
   } catch (err) {

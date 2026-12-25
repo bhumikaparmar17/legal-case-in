@@ -14,7 +14,7 @@ USE `legalcase_db`;
 -- 1. Table: ClientMaster (3,165 Records in Client DB)
 -- Stores primary details of all registered clients / parties
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `ClientMaster` (
+CREATE TABLE IF NOT EXISTS `clientmaster` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ClientName` VARCHAR(255) NOT NULL,
   `So` VARCHAR(255) DEFAULT NULL COMMENT 'Son of / Daughter of / Care of',
@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS `ClientMaster` (
 -- 2. Table: CaseMaster (3,195 Records in Client DB)
 -- Stores complete court case master details linked to ClientMaster
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `CaseMaster` (
+CREATE TABLE IF NOT EXISTS `casemaster` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ClientId` INT DEFAULT NULL COMMENT 'Foreign Key -> ClientMaster.ID',
   `CaseNo` VARCHAR(150) DEFAULT NULL COMMENT 'Court Case Registration Number (e.g. GR - 175/14)',
@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS `CaseMaster` (
 -- 3. Table: CaseNext (17,752 Records in Client DB)
 -- Stores upcoming hearing dates and reminder schedules for Court Cases
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `CaseNext` (
+CREATE TABLE IF NOT EXISTS `casenext` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `CaseId` INT DEFAULT NULL COMMENT 'Foreign Key -> CaseMaster.ID',
   `NextDate` VARCHAR(50) DEFAULT NULL COMMENT 'Next Court Hearing Date (YYYY-MM-DD)',
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS `CaseNext` (
 -- 4. Table: Billing (14,348 Records in Client DB)
 -- Stores all bills / invoices generated for clients
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `Billing` (
+CREATE TABLE IF NOT EXISTS `billing` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ClientId` INT DEFAULT NULL COMMENT 'Foreign Key -> ClientMaster.ID',
   `BillingDate` VARCHAR(50) DEFAULT NULL COMMENT 'Bill Date (YYYY-MM-DD)',
@@ -102,7 +102,7 @@ CREATE TABLE IF NOT EXISTS `Billing` (
 -- 5. Table: Payment (15,045 Records in Client DB)
 -- Stores client fee payments, advances, and money receipts
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `Payment` (
+CREATE TABLE IF NOT EXISTS `payment` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ClientId` INT DEFAULT NULL COMMENT 'Foreign Key -> ClientMaster.ID',
   `PaymentDate` VARCHAR(50) DEFAULT NULL COMMENT 'Payment Date (YYYY-MM-DD)',
@@ -118,7 +118,7 @@ CREATE TABLE IF NOT EXISTS `Payment` (
 -- 6. Table: ExpenseHeadMaster (124 Records in Client DB)
 -- Stores chamber expense categories / heads of accounts
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `ExpenseHeadMaster` (
+CREATE TABLE IF NOT EXISTS `expenseheadmaster` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ExpenseHead` VARCHAR(255) NOT NULL COMMENT 'Category Name (e.g. Salary, Electricity, Books, Clerk)',
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
@@ -130,7 +130,7 @@ CREATE TABLE IF NOT EXISTS `ExpenseHeadMaster` (
 -- 7. Table: Expense (15,674 Records in Client DB)
 -- Stores daily chamber expenditures and out-of-pocket court costs
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `Expense` (
+CREATE TABLE IF NOT EXISTS `expense` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ExpenseId` INT DEFAULT NULL COMMENT 'Foreign Key -> ExpenseHeadMaster.ID',
   `PaidTo` VARCHAR(255) DEFAULT NULL COMMENT 'Recipient / Vendor Name',
@@ -147,7 +147,7 @@ CREATE TABLE IF NOT EXISTS `Expense` (
 -- 8. Table: WaitingList (Chamber Reception Queue & TV Display)
 -- Stores daily visitor token queue for consultations
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `WaitingList` (
+CREATE TABLE IF NOT EXISTS `waitinglist` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `Name` VARCHAR(255) NOT NULL COMMENT 'Client / Visitor Name',
   `Status` INT DEFAULT 0 COMMENT '0=Waiting, 1=In Consultation, 2=Completed',
@@ -167,7 +167,7 @@ CREATE TABLE IF NOT EXISTS `WaitingList` (
 -- 9. Table: ClientInformation
 -- Stores client calling history and consultation remarks
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `ClientInformation` (
+CREATE TABLE IF NOT EXISTS `clientinformation` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `ClientId` INT DEFAULT NULL COMMENT 'Foreign Key -> ClientMaster.ID',
   `CallDate` VARCHAR(50) DEFAULT NULL COMMENT 'Follow-up Date',
@@ -181,7 +181,7 @@ CREATE TABLE IF NOT EXISTS `ClientInformation` (
 -- 10. Table: Announcements (For Digital Signage / TV Display Feature)
 -- Stores notices, scroll tickers, and court advisories for TV Screen
 -- ---------------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS `Announcements` (
+CREATE TABLE IF NOT EXISTS `announcements` (
   `ID` INT NOT NULL AUTO_INCREMENT,
   `Headline` VARCHAR(255) NOT NULL,
   `Message` TEXT NOT NULL,

@@ -2,9 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  BadgeIndianRupee, Save, RefreshCw, Printer, XCircle, Search,
-  Calendar, Phone, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock, Upload, Scale
+  BadgeIndianRupee, Save, RefreshCw, Printer, XCircle, Search, Phone, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight, IndianRupee, Trash2, ShieldCheck, UserCheck, Users, Clock, Upload, Scale
 } from 'lucide-react'
 import DataImportModal from '../components/DataImportModal.jsx'
 import Pagination from '../components/Pagination.jsx'

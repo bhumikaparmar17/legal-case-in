@@ -1,8 +1,5 @@
 import {
-  Users, Briefcase, Receipt, Wallet, TrendingDown, BadgeIndianRupee,
-  UserPlus, FolderPlus, Tags, CalendarClock, FileText, CreditCard,
-  ListPlus, Info, Hourglass, BookOpen, CalendarDays, ChartPie, Sparkles, Layers, ClipboardList,
-  Search, AlertTriangle, UploadCloud, BellRing, Scale, FileSpreadsheet, Tv
+  Users, Briefcase, Receipt, Wallet, TrendingDown, BadgeIndianRupee, UserPlus, FolderPlus, CalendarClock, FileText, CreditCard, Info, Hourglass, BookOpen, ChartPie, Layers, Search, AlertTriangle, UploadCloud, BellRing, Scale, FileSpreadsheet, Tv
 } from 'lucide-react'
 
 // Advocate / office info (hydrated from saved profile so all pages & printouts stay in sync)

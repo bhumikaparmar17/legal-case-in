@@ -1,12 +1,11 @@
 import { useState, useEffect, useMemo, useDeferredValue } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Layers, Search, Printer, Download, ArrowLeft, ChevronRight,
-  Gavel, Calendar, Building2, User, Hash, AlertCircle
+  Layers, Printer, ArrowLeft, ChevronRight, Calendar, AlertCircle
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
-import { OFFICE } from '../data/menu.js'
+import '../data/menu.js'
 import { getCases, onStorageUpdate } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'

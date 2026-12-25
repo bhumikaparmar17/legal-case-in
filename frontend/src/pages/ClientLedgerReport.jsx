@@ -1,8 +1,8 @@
+import { downloadCsv } from '../utils/csv.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  BookOpen, Printer, ArrowLeft, ChevronRight, Search, Download,
-  RotateCcw, AlertCircle, User, Phone, CheckCircle2
+  BookOpen, Printer, ArrowLeft, ChevronRight, Download, AlertCircle
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import SearchableSelect from '../components/SearchableSelect.jsx'
@@ -176,24 +176,17 @@ export default function ClientLedgerReport() {
       rows.push([
         b.date || '',
         b.billAmount || '',
-        `"${b.details || ''}"`,
+        b.details || '',
         p.date || '',
         p.paidAmount || '',
-        `"${p.details || ''}"`
+        p.details || ''
       ])
     }
 
     rows.push([])
     rows.push(['Total Billing', totalBilling, '', 'Total Paid', totalPaid, `Balance: ${balance}`])
 
-    const csvContent = 'data:text/csv;charset=utf-8,' + rows.map((r) => r.join(',')).join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Client_Ledger_${activeClient.id}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`Client_Ledger_${activeClient.id}.csv`, rows)
   }
 
   return (

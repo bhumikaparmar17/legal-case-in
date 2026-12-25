@@ -1,15 +1,14 @@
+import { downloadCsv } from '../utils/csv.js'
 import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  TrendingDown, Tags, Save, RefreshCw, Printer, XCircle, Search,
-  Calendar, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  IndianRupee, Trash2, Plus, Edit3, ShieldAlert, Download, Layers, Upload
+  TrendingDown, Tags, Save, RefreshCw, Printer, XCircle, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight, IndianRupee, Trash2, Edit3, Layers, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import DataImportModal from '../components/DataImportModal.jsx'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
-import { OFFICE } from '../data/menu.js'
+import '../data/menu.js'
 import {
   getExpenseHeads, saveExpenseHead, updateExpenseHead, deleteExpenseHead,
   getExpenses, saveExpense, updateExpense, deleteExpense,
@@ -286,21 +285,14 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
     const rows = filteredExpenses.map((e) => [
       e.id,
       e.expenseDate,
-      `"${e.headName}"`,
-      `"${e.paidTo || ''}"`,
+      e.headName,
+      e.paidTo || '',
       e.paymentMode,
       e.amount,
-      `"${e.description || ''}"`,
-      `"${e.remarks || ''}"`,
+      e.description || '',
+      e.remarks || '',
     ])
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Expense_Report_${localDate()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`Expense_Report_${localDate()}.csv`, [headers, ...rows])
   }
 
   return (

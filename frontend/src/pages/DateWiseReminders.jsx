@@ -2,9 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useDeferredValue } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  BellRing, Calendar, Phone, Plus, Trash2, Edit3, Save, Printer,
-  Download, ArrowLeft, ChevronRight, Search, CheckCircle2, AlertCircle,
-  MessageSquare, User, LayoutGrid, List
+  BellRing, Plus, Trash2, Edit3, Printer, ArrowLeft, ChevronRight, Search, CheckCircle2, AlertCircle, MessageSquare, LayoutGrid, List
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'

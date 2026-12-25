@@ -1,3 +1,4 @@
+import { downloadCsv } from '../utils/csv.js'
 import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -207,24 +208,17 @@ export default function DateWiseCaseSearch() {
     ]
     const rows = filteredRecords.map((r, idx) => [
       idx + 1,
-      `"${r.clientId || ''}"`,
-      `"${r.clientName || ''}"`,
-      `"${r.phone || ''}"`,
-      `"${r.caseNumber || ''}"`,
-      `"${r.courtName || ''}"`,
-      `"${r.appearanceDate || ''}"`,
-      `"${(r.purpose || '').replace(/"/g, '""')}"`,
-      `"${r.caseId || ''}"`,
-      `"${r.otherCaseNumber || ''}"`
+      r.clientId || '',
+      r.clientName || '',
+      r.phone || '',
+      r.caseNumber || '',
+      r.courtName || '',
+      r.appearanceDate || '',
+      r.purpose || '',
+      r.caseId || '',
+      r.otherCaseNumber || ''
     ])
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((row) => row.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Date_Wise_Case_Search_${selectedDate || 'All_Dates'}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`Date_Wise_Case_Search_${selectedDate || 'All_Dates'}.csv`, [headers, ...rows])
   }
 
   return (

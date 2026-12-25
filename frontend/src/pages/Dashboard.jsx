@@ -1,10 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  FolderCog, PenSquare, BarChart3, QrCode, Plus, CalendarDays,
-  ChevronRight, Scale, Briefcase, Receipt, LayoutDashboard,
-  CreditCard, AlertTriangle, UploadCloud, BellRing, Tags, BadgeIndianRupee,
-  Layers, Landmark, PanelLeftClose, PanelLeftOpen, Compass, Tv
+  Plus, CalendarDays, ChevronRight, Briefcase, Receipt
 } from 'lucide-react'
 import StatCard from '../components/StatCard.jsx'
 import {

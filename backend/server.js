@@ -13,6 +13,8 @@ try {
   // Graceful fallback if config/db.js is missing
 }
 
+const { UPLOADS_DIR } = require('./utils/storagePaths')
+
 const app = express()
 app.set('etag', false)
 const PORT = process.env.PORT || 5000
@@ -53,14 +55,8 @@ app.use('/api', (req, res, next) => {
 app.use(express.json({ limit: '50mb' }))
 app.use(express.urlencoded({ extended: true, limit: '50mb' }))
 
-// Ensure backend data and upload directories exist
-const dataDir = path.join(__dirname, 'data')
-const uploadDir = path.join(__dirname, 'uploads', 'documents')
-if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true })
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true })
-
 // Serve static uploaded documents
-app.use('/uploads', requireAuth, express.static(path.join(__dirname, 'uploads'), {
+app.use('/uploads', requireAuth, express.static(UPLOADS_DIR, {
   setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
 }))
 

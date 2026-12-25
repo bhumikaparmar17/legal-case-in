@@ -2,9 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Scale, Clock, Calendar, Maximize, Minimize, ArrowLeft,
-  AlertCircle, Users, BellRing, Sparkles, MapPin, Phone,
-  ShieldCheck, CheckCircle2, Briefcase, Flame, Volume2, VolumeX, Globe
+  Scale, Maximize, Minimize, ArrowLeft, AlertCircle, Users, BellRing, Sparkles, MapPin, Phone, CheckCircle2, Briefcase, Flame, Volume2, VolumeX, Globe
 } from 'lucide-react'
 import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
 import { getCases, getWaitingList, getAnnouncements, onStorageUpdate } from '../services/storageService.js'

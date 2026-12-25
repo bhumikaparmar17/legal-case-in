@@ -2,9 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Hourglass, ListPlus, Clock, User, Phone, CheckCircle2,
-  AlertCircle, ArrowLeft, ChevronRight, Search, Plus, Trash2, Edit3, Zap, ShieldAlert,
-  Megaphone, Flame, X, Volume2, Upload
+  Hourglass, CheckCircle2, AlertCircle, ArrowLeft, ChevronRight, Search, Plus, Trash2, Edit3, Megaphone, X, Volume2, Upload
 } from 'lucide-react'
 import DataImportModal from '../components/DataImportModal.jsx'
 import { OFFICE } from '../data/menu.js'

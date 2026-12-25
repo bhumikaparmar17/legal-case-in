@@ -2,10 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  Users, UserPlus, Save, Printer, XCircle, Search,
-  Phone, MapPin, Calendar, IndianRupee, ArrowLeft, CheckCircle2,
-  AlertCircle, ChevronRight, UserCheck, Trash2, Eye,
-  ShieldAlert, Plus, Upload
+  Users, UserPlus, Save, Printer, XCircle, Search, Phone, MapPin, Calendar, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight, UserCheck, Trash2, Eye, ShieldAlert, Plus, Upload
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import DataImportModal from '../components/DataImportModal.jsx'

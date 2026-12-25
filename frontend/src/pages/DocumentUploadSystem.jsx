@@ -1,11 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  UploadCloud, FileText, Image as ImageIcon, Download, Trash2,
-  Eye, Search, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight,
-  Filter, FileCheck, HardDrive, ShieldCheck, Plus, X
+  UploadCloud, FileText, Image as ImageIcon, Download, Trash2, Eye, ArrowLeft, CheckCircle2, AlertCircle, ChevronRight, FileCheck
 } from 'lucide-react'
-import { OFFICE } from '../data/menu.js'
+import '../data/menu.js'
 import SearchableSelect from '../components/SearchableSelect.jsx'
 import {
   getClients, getCases, getDocuments, saveDocument,
@@ -169,6 +167,21 @@ export default function DocumentUploadSystem() {
   const handleOpenPreview = async (doc) => {
     const full = await getDocumentById(doc.id)
     setPreviewDoc(full || doc)
+  }
+
+  // The list holds only document details, so the file is fetched when it is downloaded
+  const handleDownload = async (doc) => {
+    const full = await getDocumentById(doc.id)
+    if (!full?.fileData) {
+      showToast('error', 'This file could not be downloaded.')
+      return
+    }
+    const link = document.createElement('a')
+    link.href = full.fileData
+    link.download = doc.docName
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
   }
 
   // Delete Document
@@ -576,15 +589,15 @@ export default function DocumentUploadSystem() {
                               >
                                 <Eye size={12} color="#7c3aed" />
                               </button>
-                              <a
-                                href={doc.fileData || doc.downloadUrl || '#'}
-                                download={doc.docName}
+                              <button
+                                type="button"
+                                onClick={() => handleDownload(doc)}
                                 className="btn-icon-subtle"
                                 style={{ padding: '3px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
                                 title="Download Document"
                               >
                                 <Download size={12} color="#2563eb" />
-                              </a>
+                              </button>
                               <button
                                 type="button"
                                 className="btn-icon-subtle"

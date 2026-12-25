@@ -1,10 +1,9 @@
+import { downloadCsv } from '../utils/csv.js'
 import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Receipt, Calendar, Printer, Download, ArrowLeft, ChevronRight,
-  IndianRupee, CreditCard, BadgeIndianRupee, AlertCircle, FileSpreadsheet,
-  CheckCircle2, Clock
+  Receipt, Calendar, Printer, Download, ArrowLeft, ChevronRight, IndianRupee, CreditCard, BadgeIndianRupee, AlertCircle, Clock
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import { getPayments, getConsultancyFees, onStorageUpdate, excludeConsultancyPayments } from '../services/storageService.js'
@@ -92,21 +91,14 @@ export default function DailyCollectionReport() {
     const headers = ['Time', 'Receipt / Ref ID', 'Category', 'Client Name', 'Payment Mode', 'Amount (INR)', 'Remarks']
     const rows = collectionData.rows.map((r) => [
       r.time,
-      `"${r.refId}"`,
-      `"${r.type}"`,
-      `"${r.clientName}"`,
-      `"${r.mode}"`,
+      r.refId,
+      r.type,
+      r.clientName,
+      r.mode,
       r.amount,
-      `"${r.remarks || ''}"`,
+      r.remarks || '',
     ])
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Daily_Collection_Report_${selectedDate}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`Daily_Collection_Report_${selectedDate}.csv`, [headers, ...rows])
   }
 
   return (

@@ -1,3 +1,4 @@
+import { downloadCsv } from '../utils/csv.js'
 import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
@@ -162,26 +163,19 @@ export default function CaseSearchReports() {
     const headers = ['Case ID', 'Case No', 'Client Name', 'Court', 'Under Section', 'ID No', 'TCC', 'Next Date', 'Purpose', 'Total Fees', 'Paid', 'Due']
     const rows = filteredCases.map((c) => [
       c.id,
-      `"${c.caseNumber || ''}"`,
-      `"${c.clientName || ''}"`,
-      `"${c.courtName || ''}"`,
-      `"${c.underSection || ''}"`,
-      `"${c.idNumber || ''}"`,
-      `"${c.tcc || ''}"`,
+      c.caseNumber || '',
+      c.clientName || '',
+      c.courtName || '',
+      c.underSection || '',
+      c.idNumber || '',
+      c.tcc || '',
       c.nextDate || '',
-      `"${c.purpose || ''}"`,
+      c.purpose || '',
       c.totalFees || 0,
       c.paidAmount || 0,
       c.dueAmount || 0,
     ])
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Case_Search_Report_${localDate()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`Case_Search_Report_${localDate()}.csv`, [headers, ...rows])
   }
 
   const handlePrint = () => {

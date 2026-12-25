@@ -2,9 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
-  Scale, Plus, Save, RefreshCw, Printer, Download, Trash2, Edit3,
-  Search, ArrowLeft, ChevronRight, CheckCircle2, AlertCircle,
-  Building2, User, Hash, FileText, LayoutGrid, List, Calendar
+  Scale, Plus, Printer, Trash2, Edit3, Search, ArrowLeft, ChevronRight, CheckCircle2, AlertCircle, LayoutGrid, List
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import SearchableSelect from '../components/SearchableSelect.jsx'

@@ -2,8 +2,7 @@ import { localDate } from '../utils/localDate.js'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  Sparkles, Scale, Clock, Calendar, ArrowLeft, Users, Briefcase,
-  ShieldCheck, MapPin, Phone, CheckCircle2
+  Scale, ArrowLeft, Users, Briefcase, MapPin, Phone
 } from 'lucide-react'
 import { useOfficeProfile } from '../hooks/useOfficeProfile.js'
 import { getCases, getWaitingList, onStorageUpdate } from '../services/storageService.js'

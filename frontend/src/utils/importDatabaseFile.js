@@ -1,5 +1,4 @@
 import { localDate } from './localDate.js'
-import XLSX from 'xlsx-js-style'
 import {
   saveClient,
   saveBulkCases,
@@ -486,11 +485,15 @@ export const IMPORT_CONFIGS = {
   },
 }
 
+// The Excel library is large, so it is downloaded only when a file is read or written
+const loadXlsx = async () => (await import('xlsx-js-style')).default
+
 export async function parseImportFile(file, entityKey) {
   const config = IMPORT_CONFIGS[entityKey]
   if (!config) throw new Error(`Unsupported import module: ${entityKey}`)
 
   const buffer = await file.arrayBuffer()
+  const XLSX = await loadXlsx()
   const workbook = XLSX.read(buffer, { type: 'array' })
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
     throw new Error('No sheets found in uploaded file.')
@@ -536,9 +539,10 @@ export async function parseImportFile(file, entityKey) {
   }
 }
 
-export function downloadImportTemplate(entityKey) {
+export async function downloadImportTemplate(entityKey) {
   const config = IMPORT_CONFIGS[entityKey]
   if (!config) return
+  const XLSX = await loadXlsx()
   const ws = XLSX.utils.aoa_to_sheet([config.sampleHeaders, config.sampleRow])
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, ws, 'Template')

@@ -12,7 +12,6 @@ export default function Login() {
   const navigate = useNavigate()
   const [form, setForm] = useState({ username: '', password: '' })
   const [show, setShow] = useState(false)
-  const [remember, setRemember] = useState(true)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
 
@@ -122,15 +121,6 @@ export default function Login() {
               </button>
             </span>
           </label>
-
-          <div className="login-row">
-            <label className="remember">
-              <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-              <span>Remember me</span>
-            </label>
-            <button type="button" className="link-btn" onClick={() => alert('Forgot password — coming soon')}>Forgot password?</button>
-          </div>
-
           {error && <div className="login-error">{error}</div>}
 
           <button type="submit" className="login-submit" disabled={loading}>

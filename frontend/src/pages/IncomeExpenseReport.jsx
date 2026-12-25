@@ -1,9 +1,9 @@
+import { downloadCsv } from '../utils/csv.js'
 import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ChartPie, ArrowLeft, ChevronRight, ChevronLeft, Calendar, Printer, Download,
-  RotateCcw, Search, AlertCircle, TrendingUp, TrendingDown, IndianRupee
+  ChartPie, ArrowLeft, ChevronRight, ChevronLeft, Calendar, Printer, Download, AlertCircle
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
@@ -320,10 +320,10 @@ export default function IncomeExpenseReport() {
       const exp = expExpenseList[i] || {}
       rows.push([
         inc.date || '',
-        `"${String(inc.clientName || '').replace(/"/g, '""')}"`,
+        inc.clientName || '',
         inc.amount !== undefined && inc.amount !== '' ? inc.amount : '',
         exp.date || '',
-        `"${String(exp.paidTo || '').replace(/"/g, '""')}"`,
+        exp.paidTo || '',
         exp.amount !== undefined && exp.amount !== '' ? exp.amount : ''
       ])
     }
@@ -340,16 +340,7 @@ export default function IncomeExpenseReport() {
     ])
     rows.push(['', 'Grand Total', expGrandTotal, '', 'Grand Total', expGrandTotal])
 
-    const csvText = rows.map((r) => r.join(',')).join('\n')
-    const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.setAttribute('href', url)
-    link.setAttribute('download', `Income_Expense_Statement_${effFrom || 'Start'}_to_${effTo || 'End'}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
+    downloadCsv(`Income_Expense_Statement_${effFrom || 'Start'}_to_${effTo || 'End'}.csv`, rows)
   }
 
   return (

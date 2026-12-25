@@ -1,18 +1,17 @@
+import { downloadCsv } from '../utils/csv.js'
 import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  AlertTriangle, Search, Printer, Download, CreditCard, ArrowLeft,
-  ChevronRight, Calendar, IndianRupee, Phone, CheckCircle2, User,
-  Building2, Hash, ArrowUpRight, Trash2
+  AlertTriangle, Search, Printer, Download, CreditCard, ArrowLeft, ChevronRight, Calendar, CheckCircle2, Trash2
 } from 'lucide-react'
 import Pagination from '../components/Pagination.jsx'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
-import { OFFICE } from '../data/menu.js'
+import '../data/menu.js'
 import {
-  getDueList, refreshDueSources, getPaymentsByCaseId, savePayment, clearCaseDue, writeOffDue, onStorageUpdate
+  getDueList, refreshDueSources, savePayment, clearCaseDue, writeOffDue, onStorageUpdate
 } from '../services/storageService.js'
-import { api } from '../services/api.js'
+import '../services/api.js'
 import './management.css'
 
 export default function DueList() {
@@ -143,10 +142,10 @@ export default function DueList() {
     const headers = ['Case ID', 'Case Number', 'Client Name', 'Phone', 'Court', 'ID No', 'TCC', 'Total Fees', 'Paid Amount', 'Due Amount', 'Next Date']
     const rows = filteredDueCases.map((c) => [
       c.id,
-      `"${c.caseNumber || ''}"`,
-      `"${c.clientName || ''}"`,
+      c.caseNumber || '',
+      c.clientName || '',
       c.phone || '',
-      `"${c.courtName || ''}"`,
+      c.courtName || '',
       c.idNumber || '',
       c.tcc || '',
       c.totalFees || 0,
@@ -154,14 +153,7 @@ export default function DueList() {
       c.dueAmount || 0,
       c.nextDate || '',
     ])
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n')
-    const encodedUri = encodeURI(csvContent)
-    const link = document.createElement('a')
-    link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Outstanding_Due_List_${localDate()}.csv`)
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
+    downloadCsv(`Outstanding_Due_List_${localDate()}.csv`, [headers, ...rows])
   }
 
   const handlePrint = () => {
