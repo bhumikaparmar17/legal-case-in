@@ -892,13 +892,19 @@ export function updateBill(id, billData) {
     updatedAt: new Date().toISOString(),
   }
 
+  // The server reads "particulars" first, so an edited description must replace it too
+  if (billData.description !== undefined || billData.details !== undefined) {
+    const text = billData.description || billData.details || billData.remarks || ''
+    bills[idx].particulars = text
+    bills[idx].details = text
+  }
   writeStorage(BILLS_KEY, bills)
   const payload = {
     ...bills[idx],
     amount: totalAmount,
     totalAmount,
     totalBillAmount: totalAmount,
-    details: billData.description || billData.details || billData.remarks || '',
+    details: bills[idx].details ?? billData.remarks ?? '',
   }
   syncUpdate('bill', previous.id, BILLS_KEY, previous, async (realId) => api.updateBill(realId, {
     ...payload,
@@ -1951,6 +1957,38 @@ export function importDatabaseFromJSON(jsonString) {
 // Synchronizes frontend memory cache with MySQL legalcase_db
 // =====================================================================
 let isSyncing = false
+let session = 0 // goes up on logout, so a download still running cannot bring data back
+
+// Browser settings that hold no client data and are kept on logout
+const KEEP_ON_LOGOUT = [
+  'legalcase_sidebar_expanded', 'legalcase_tv_display_lang', 'legalcase_tv_audio_enabled',
+  'legalcase_tv_langs', 'legalcase_office_profile', 'legalcase_read_notifications_v1',
+]
+
+export async function clearClientData() {
+  session += 1
+  isSyncing = false
+  Object.keys(memoryStore).forEach((key) => delete memoryStore[key])
+  pendingIds.clear()
+  realIds.clear()
+  caseSaves.clear()
+  try {
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith(STORAGE_PREFIX) && !KEEP_ON_LOGOUT.includes(key))
+      .forEach((key) => localStorage.removeItem(key))
+  } catch {
+    /* storage not available */
+  }
+  // Copies of uploaded files kept in the browser
+  const db = await openDB()
+  if (db) db.transaction(IDB_DOCS_STORE, 'readwrite').objectStore(IDB_DOCS_STORE).clear()
+}
+
+// After a new login, download everything again
+export function syncAfterLogin() {
+  isSyncing = false
+  return initStorageSync()
+}
 
 // /sync sends only the latest 300 of these so the app opens quickly. Reports add up
 // totals, so the complete list is fetched afterwards when there may be more.
@@ -1965,8 +2003,9 @@ async function loadList(key, fetchAll, sort) {
   // Try again if something was saved or deleted while the list was downloading
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const writesBefore = writeCounts[key]
+    const startedIn = session
     const rows = await fetchAll()
-    if (!Array.isArray(rows)) return
+    if (!Array.isArray(rows) || startedIn !== session) return
     if (writeCounts[key] !== writesBefore) continue
     memoryStore[key] = sort ? rows.sort(sort) : rows
     dispatchStorageEvent()
@@ -1977,11 +2016,12 @@ async function loadList(key, fetchAll, sort) {
 export async function initStorageSync() {
   if (typeof window === 'undefined' || isSyncing) return
   isSyncing = true
+  const startedIn = session
 
   // 1. Instantly fetch live overview metrics from MySQL legalcase_db
   try {
     const overviewRes = await api.getOverview()
-    if (overviewRes && overviewRes.success && overviewRes.data) {
+    if (startedIn === session && overviewRes && overviewRes.success && overviewRes.data) {
       memoryStore.overview = overviewRes.data
       try {
         localStorage.setItem('legalcase_practice_overview', JSON.stringify(overviewRes.data))
@@ -1995,7 +2035,7 @@ export async function initStorageSync() {
   // 4. Fetch fresh snapshot from MySQL database legalcase_db
   try {
     const res = await api.getSync()
-    if (res && res.success && res.data) {
+    if (startedIn === session && res && res.success && res.data) {
       // Retain full dataset in memoryStore so all UI modules have access to all records
       memoryStore[CLIENTS_KEY] = res.data.clients || []
       memoryStore[CASES_KEY] = res.data.cases || []

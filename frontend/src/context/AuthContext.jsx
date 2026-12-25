@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { api } from '../services/api.js'
+import { clearClientData, syncAfterLogin } from '../services/storageService.js'
 
 const AuthContext = createContext(null)
 const KEY = 'legalcase_user'
@@ -44,6 +45,7 @@ export function AuthProvider({ children }) {
       if (res && res.ok) {
         const u = { username: res.user?.username || cleanUser, name: res.user?.name || 'Anupam Maity', token: res.token, loginAt: Date.now() }
         persistSession(u)
+        syncAfterLogin()
         return { ok: true }
       }
       if (res && res.ok === false) {
@@ -72,6 +74,8 @@ export function AuthProvider({ children }) {
   }
 
   const logout = () => {
+    // Only when someone was logged in: an already logged-out tab must not clear another tab's data
+    if (readUser()) clearClientData()
     try {
       sessionStorage.removeItem(KEY)
       localStorage.removeItem(KEY)

@@ -82,6 +82,9 @@ async function saveNewColumns(table, id, values) {
 // Only a real case ID is stored; "CLIENT-5" and the like mean the payment has no case
 const toCaseId = (value) => (value === undefined ? undefined : /^\d+$/.test(String(value)) ? Number(value) : null)
 
+// A blank fee box means "no fee", which the database stores as NULL
+const toFees = (value) => (value === undefined ? undefined : value === '' || value === null ? null : Number(value))
+
 async function paidByCase() {
   if (!(await hasColumn('payment', 'CaseId'))) return new Map()
   const rows = await query('SELECT CaseId, SUM(Amount) AS paid FROM payment WHERE CaseId IS NOT NULL GROUP BY CaseId')
@@ -422,7 +425,7 @@ router.post('/cases', checkAmounts('totalFees'), async (req, res) => {
     )
 
     const caseId = result.insertId
-    await saveNewColumns('casemaster', caseId, { TotalFees: req.body.totalFees })
+    await saveNewColumns('casemaster', caseId, { TotalFees: toFees(req.body.totalFees) })
 
     // Insert initial next date in casenext if provided
     if (nextDate) {
@@ -499,7 +502,7 @@ router.put('/cases/:id', requireId(), checkAmounts('totalFees'), async (req, res
       ]
     )
 
-    await saveNewColumns('casemaster', id, { TotalFees: req.body.totalFees })
+    await saveNewColumns('casemaster', id, { TotalFees: toFees(req.body.totalFees) })
 
     // "Clear Date Only": blank the current appearance date. Hearing rows are kept, none are deleted.
     if (req.body.clearNextDate === true) {

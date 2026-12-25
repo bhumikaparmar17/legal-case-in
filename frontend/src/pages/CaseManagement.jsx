@@ -83,6 +83,7 @@ export default function CaseManagement() {
       lc: '',
       advocateName: '',
       notes: '',
+      totalFees: '',
     }
   }
 
@@ -164,6 +165,7 @@ export default function CaseManagement() {
       lc: cs.lc || cs.lcName || '',
       advocateName: cs.adAdvName || cs.advocateName || '',
       notes: cs.notes || cs.caseDetails || '',
+      totalFees: cs.totalFees || '',
     })
     setErrors({})
     showToast('info', `Selected Case: ${cs.caseNumber || cs.caseNo || cs.id}`)
@@ -1022,6 +1024,21 @@ export default function CaseManagement() {
                       style={{ height: '34px', fontSize: '12px' }}
                     />
                   </div>
+                </div>
+
+                {/* Total Fees agreed for this case (paid and due come from its payments) */}
+                <div className="form-field">
+                  <label className="field-lbl">Total Fees (₹)</label>
+                  <input
+                    type="number"
+                    name="totalFees"
+                    min="0"
+                    placeholder="e.g. 15000 (optional)"
+                    className="form-input"
+                    value={formData.totalFees}
+                    onChange={handleChange}
+                    style={{ height: '34px', fontSize: '12px' }}
+                  />
                 </div>
 
                 {/* Brief Case Notes / Remarks */}
