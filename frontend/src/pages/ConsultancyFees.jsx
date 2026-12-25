@@ -1104,12 +1104,11 @@ export default function ConsultancyFees() {
                     </div>
                     <div
                       style={{
-                        fontFamily: "'Georgia', 'Times New Roman', serif",
                         fontSize: '12px',
-                        fontWeight: '800',
+                        fontWeight: '700',
                         color: '#0f172a',
                         marginTop: '4px',
-                        letterSpacing: '0.5px',
+                        letterSpacing: '0.4px',
                         lineHeight: 1.3,
                       }}
                     >

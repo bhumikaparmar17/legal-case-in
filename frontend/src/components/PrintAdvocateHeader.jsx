@@ -80,11 +80,10 @@ export default function PrintAdvocateHeader({ title = '', meta = '' }) {
           </div>
           <div
             style={{
-              fontFamily: "'Georgia', 'Times New Roman', serif",
               fontSize: '12.5px',
-              fontWeight: '800',
+              fontWeight: '700',
               marginTop: '4px',
-              letterSpacing: '0.6px',
+              letterSpacing: '0.4px',
               color: '#0f172a',
             }}
           >
