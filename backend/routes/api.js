@@ -66,7 +66,8 @@ async function hasColumn(table, column) {
       const rows = await query(`SHOW COLUMNS FROM ${table}`)
       rows.forEach((r) => foundColumns.add(`${table}.${r.Field}`))
     } catch (err) {
-      console.warn(`${table} column check:`, err.message)
+      // a table from db/phase8 that is not there yet is expected
+      if (err.code !== 'ER_NO_SUCH_TABLE') console.warn(`${table} column check:`, err.message)
     }
   }
   return foundColumns.has(key)
@@ -100,8 +101,11 @@ function caseMoney(row, paidMap) {
 
 const billExtras = (row) => (row.WrittenOff === undefined ? {} : { writtenOff: Number(row.WrittenOff || 0) })
 
+const toBillId = toCaseId // same rule: only a real ID is stored
+
 function paymentExtras(row) {
   return {
+    ...(row.BillId !== undefined && { billId: row.BillId ? String(row.BillId) : '' }),
     ...(row.CaseId !== undefined && { caseId: row.CaseId ? String(row.CaseId) : '' }),
     ...(row.PaymentMode && { mode: row.PaymentMode, paymentMode: row.PaymentMode }),
   }
@@ -306,6 +310,12 @@ router.delete('/clients/:id', requireId(), async (req, res) => {
       return res.status(409).json({
         error: `Cannot delete this client: ${linked.cases} case(s), ${linked.bills} bill(s) and ${linked.payments} payment(s) are linked. Delete those first.`,
       })
+    }
+    if (await hasConsultancyTable()) {
+      const [used] = await query('SELECT COUNT(*) as count FROM consultancy WHERE ClientId = ?', [numericId])
+      if (used && Number(used.count)) {
+        return res.status(409).json({ error: 'Cannot delete this client: consultancy entries are linked. Delete those first.' })
+      }
     }
     await query('DELETE FROM client_extra_contacts WHERE ClientId = ?', [numericId])
     const result = await query('DELETE FROM clientmaster WHERE ID = ?', [numericId])
@@ -1040,6 +1050,7 @@ router.post('/payments', checkAmounts('amount', 'paidAmount'), async (req, res) 
     )
     await saveNewColumns('payment', result.insertId, {
       CaseId: toCaseId(req.body.caseId),
+      BillId: toBillId(req.body.billId),
       PaymentMode: req.body.paymentMode || undefined,
     })
 
@@ -1096,6 +1107,7 @@ router.put('/payments/:id', requireId(), checkAmounts('amount', 'paidAmount'), a
     }
     await saveNewColumns('payment', numericId, {
       CaseId: toCaseId(req.body.caseId),
+      BillId: toBillId(req.body.billId),
       PaymentMode: req.body.paymentMode || undefined,
     })
 
@@ -1808,6 +1820,145 @@ router.delete('/announcements/:id', requireId(), async (req, res) => {
 // 9. DIRECT CONSULTANCY FEES APIS (NO CASE ID)
 // Pure chamber advice fees recorded directly in clientmaster & payment
 // =====================================================================
+// Consultancies live in their own table (db/phase8), so a returning client is not created
+// again. Entries made before that stay on the client record and keep their "CF-<client>" ID;
+// new ones are "CN-<entry>". Until the table exists everything works the old way.
+const hasConsultancyTable = () => hasColumn('consultancy', 'ID')
+
+// Payments that belong to a table entry must not be touched by the old per-client edit/delete
+async function notNewConsultancy(clientId) {
+  if (!(await hasConsultancyTable())) return { sql: '', params: [] }
+  const rows = await query('SELECT PaymentId FROM consultancy WHERE ClientId = ?', [clientId])
+  const ids = rows.map((r) => r.PaymentId).filter(Boolean)
+  return ids.length ? { sql: ` AND ID NOT IN (${ids.map(() => '?').join(',')})`, params: ids } : { sql: '', params: [] }
+}
+
+async function newConsultancyEntries() {
+  if (!(await hasConsultancyTable())) return []
+  const rows = await query(`
+    SELECT cs.*, cl.ClientName, cl.PhoneNo
+    FROM consultancy cs
+    LEFT JOIN clientmaster cl ON cs.ClientId = cl.ID
+    ORDER BY cs.ID DESC
+  `)
+  return rows.map((r) => ({
+    id: `CN-${r.ID}`,
+    dbId: r.ClientId,
+    receiptNo: `REC-CN-${r.ID}`,
+    clientName: r.ClientName || '',
+    phone: r.PhoneNo || '',
+    consultationDate: r.ConsultDate || '',
+    amount: Number(r.Amount || 0),
+    paymentMode: r.PaymentMode || 'Cash',
+    remarks: r.Remarks || '',
+    createdAt: r.created_at,
+  }))
+}
+
+const lastTenDigits = (value) => String(value || '').replace(/\D/g, '').slice(-10)
+
+// The same client only when both the name and the 10-digit phone number match
+async function findClient(name, phone) {
+  const digits = lastTenDigits(phone)
+  if (digits.length < 10) return null
+  const rows = await query('SELECT ID, PhoneNo FROM clientmaster WHERE ClientName = ? ORDER BY ID ASC', [String(name).trim()])
+  return rows.find((r) => lastTenDigits(r.PhoneNo) === digits)?.ID || null
+}
+
+async function findOrCreateClient(name, phone, date) {
+  const found = await findClient(name, phone)
+  if (found) return found
+  const result = await query(
+    'INSERT INTO clientmaster (ClientName, PhoneNo, ConFees, ClientDate) VALUES (?, ?, ?, ?)',
+    [String(name).trim(), phone || '', 0, date]
+  )
+  return result.insertId
+}
+
+const consultancyDetails = (remarks, mode) => `Consultancy Fee (Direct Advice): ${remarks || mode}`.slice(0, 255)
+
+async function createConsultancy({ clientName, phone, date, amount, mode, remarks }) {
+  const clientId = await findOrCreateClient(clientName, phone, date)
+  const reply = (id, extra) => ({
+    id: `CN-${id}`, dbId: clientId, receiptNo: `REC-CN-${id}`, clientName, phone,
+    consultationDate: date, amount, paymentMode: mode, remarks, ...extra,
+  })
+
+  // Duplicate check: the same client and amount within 5 seconds
+  const [recent] = await query(
+    'SELECT ID FROM consultancy WHERE ClientId = ? AND Amount = ? AND created_at >= NOW() - INTERVAL 5 SECOND ORDER BY ID DESC LIMIT 1',
+    [clientId, amount]
+  )
+  if (recent) return { status: 200, body: reply(recent.ID, { duplicatePrevented: true }) }
+
+  const payment = await query(
+    'INSERT INTO payment (ClientId, PaymentDate, Amount, Details) VALUES (?, ?, ?, ?)',
+    [clientId, date, amount, consultancyDetails(remarks, mode)]
+  )
+  await saveNewColumns('payment', payment.insertId, { PaymentMode: mode })
+  const result = await query(
+    'INSERT INTO consultancy (ClientId, ConsultDate, Amount, PaymentMode, Remarks, PaymentId) VALUES (?, ?, ?, ?, ?, ?)',
+    [clientId, date, amount, mode, remarks, payment.insertId]
+  )
+  return { status: 201, body: reply(result.insertId) }
+}
+
+// A changed name or phone: correct the client in place only if nothing else belongs to them,
+// otherwise move this consultancy to the matching (or a new) client.
+async function consultancyClient(entry, clientName, phone) {
+  const [client] = await query('SELECT * FROM clientmaster WHERE ID = ?', [entry.ClientId])
+  const name = clientName ?? client?.ClientName ?? ''
+  const number = phone ?? client?.PhoneNo ?? ''
+  if (client && name === client.ClientName && number === (client.PhoneNo || '')) return entry.ClientId
+
+  const [linked] = await query(
+    `SELECT
+      (SELECT COUNT(*) FROM casemaster WHERE ClientId = ?) AS cases,
+      (SELECT COUNT(*) FROM billing WHERE ClientId = ?) AS bills,
+      (SELECT COUNT(*) FROM payment WHERE ClientId = ?) AS payments`,
+    [entry.ClientId, entry.ClientId, entry.ClientId]
+  )
+  const onlyThis = client && !Number(client.ConFees) && linked &&
+    !Number(linked.cases) && !Number(linked.bills) && Number(linked.payments) <= 1
+  const match = await findClient(name, number)
+  if (onlyThis && (!match || match === entry.ClientId)) {
+    await query('UPDATE clientmaster SET ClientName = ?, PhoneNo = ? WHERE ID = ?', [name, number, entry.ClientId])
+    return entry.ClientId
+  }
+  return findOrCreateClient(name, number, entry.ConsultDate || officeDate())
+}
+
+async function updateConsultancy(entryId, body) {
+  const [entry] = await query('SELECT * FROM consultancy WHERE ID = ?', [entryId])
+  if (!entry) return null
+  const { clientName, phone, consultationDate, amount, paymentMode, remarks } = body
+  const clientId = await consultancyClient(entry, clientName, phone)
+  const date = consultationDate ?? entry.ConsultDate
+  const value = amount !== undefined ? Number(amount) : Number(entry.Amount || 0)
+  const mode = paymentMode || entry.PaymentMode || 'Cash'
+  const note = remarks ?? entry.Remarks ?? ''
+
+  await query(
+    'UPDATE consultancy SET ClientId = ?, ConsultDate = ?, Amount = ?, PaymentMode = ?, Remarks = ? WHERE ID = ?',
+    [clientId, date, value, mode, note, entryId]
+  )
+  if (entry.PaymentId) {
+    await query('UPDATE payment SET ClientId = ?, PaymentDate = ?, Amount = ?, Details = ? WHERE ID = ?', [
+      clientId, date, value, consultancyDetails(note, mode), entry.PaymentId,
+    ])
+    await saveNewColumns('payment', entry.PaymentId, { PaymentMode: mode })
+  }
+  return clientId
+}
+
+async function deleteConsultancy(entryId) {
+  const [entry] = await query('SELECT * FROM consultancy WHERE ID = ?', [entryId])
+  if (!entry) return false
+  if (entry.PaymentId) await query('DELETE FROM payment WHERE ID = ?', [entry.PaymentId])
+  await query('DELETE FROM consultancy WHERE ID = ?', [entryId])
+  return true
+}
+
 router.get('/consultancy-fees', async (req, res) => {
   try {
     const rows = await query(`
@@ -1828,7 +1979,7 @@ router.get('/consultancy-fees', async (req, res) => {
       remarks: r.Address || '',
       createdAt: r.created_at,
     }))
-    res.json(fees)
+    res.json([...(await newConsultancyEntries()), ...fees])
   } catch (err) {
     console.error('Error fetching consultancy fees:', err)
     res.status(500).json({ error: 'Failed to fetch consultancy fees' })
@@ -1842,6 +1993,13 @@ router.post('/consultancy-fees', requireName('clientName'), checkAmounts('amount
     const amountVal = Number(amount || 0)
     const modeVal = paymentMode || 'Cash'
     const remarksVal = remarks || ''
+
+    if (await hasConsultancyTable()) {
+      const { status, body } = await createConsultancy({
+        clientName, phone: phone || '', date: dateVal, amount: amountVal, mode: modeVal, remarks: remarksVal,
+      })
+      return res.status(status).json(body)
+    }
 
     // Duplicate check: Same clientName & amount within 5 seconds
     const [recent] = await query(
@@ -1900,11 +2058,16 @@ router.post('/consultancy-fees', requireName('clientName'), checkAmounts('amount
   }
 })
 
-router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), requireName('clientName'), checkAmounts('amount'), async (req, res) => {
+router.put('/consultancy-fees/:id', requireId(/^((CF|CN)-)?\d+$/), requireName('clientName'), checkAmounts('amount'), async (req, res) => {
   try {
     const { id } = req.params
     const dbId = parseInt(String(id).replace(/\D/g, ''), 10) || id
     const { clientName, phone, consultationDate, amount, paymentMode, remarks } = req.body
+    if (String(id).startsWith('CN-')) {
+      const clientId = (await hasConsultancyTable()) ? await updateConsultancy(dbId, req.body) : null
+      if (!clientId) return res.status(404).json({ error: 'Consultancy fee not found' })
+      return res.json({ success: true, id, dbId: clientId })
+    }
     const [existing] = await query('SELECT ID FROM clientmaster WHERE ID = ?', [dbId])
     if (!existing) {
       return res.status(404).json({ error: 'Consultancy fee not found' })
@@ -1929,11 +2092,13 @@ router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), requireName('clien
         const payParams = []
         if (amount !== undefined) { payUpdates.push('Amount = ?'); payParams.push(Number(amount)) }
         if (consultationDate !== undefined) { payUpdates.push('PaymentDate = ?'); payParams.push(consultationDate) }
-        payParams.push(dbId)
-        await query(`UPDATE payment SET ${payUpdates.join(', ')} WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'`, payParams)
+        const skip = await notNewConsultancy(dbId)
+        payParams.push(dbId, ...skip.params)
+        await query(`UPDATE payment SET ${payUpdates.join(', ')} WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'${skip.sql}`, payParams)
       }
       if (paymentMode && (await hasColumn('payment', 'PaymentMode'))) {
-        await query("UPDATE payment SET PaymentMode = ? WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'", [paymentMode, dbId])
+        const skip = await notNewConsultancy(dbId)
+        await query(`UPDATE payment SET PaymentMode = ? WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'${skip.sql}`, [paymentMode, dbId, ...skip.params])
       }
     }
 
@@ -1944,15 +2109,21 @@ router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), requireName('clien
   }
 })
 
-router.delete('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), async (req, res) => {
+router.delete('/consultancy-fees/:id', requireId(/^((CF|CN)-)?\d+$/), async (req, res) => {
   try {
     const { id } = req.params
     const dbId = parseInt(String(id).replace(/\D/g, ''), 10) || id
+    if (String(id).startsWith('CN-')) {
+      const removed = (await hasConsultancyTable()) && (await deleteConsultancy(dbId))
+      if (!removed) return res.status(404).json({ error: 'Consultancy fee not found' })
+      return res.json({ success: true, id })
+    }
     const result = await query('UPDATE clientmaster SET ConFees = 0 WHERE ID = ?', [dbId])
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: 'Consultancy fee not found' })
     }
-    await query(`DELETE FROM payment WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'`, [dbId])
+    const skip = await notNewConsultancy(dbId)
+    await query(`DELETE FROM payment WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'${skip.sql}`, [dbId, ...skip.params])
     res.json({ success: true, id })
   } catch (err) {
     console.error('Error deleting consultancy fee:', err)
@@ -2454,6 +2625,7 @@ router.get('/sync', async (req, res) => {
       isActive: Boolean(r.IsActive),
     }))
 
+    const tableConsultancies = await newConsultancyEntries()
     const consultancyFees = clientsRaw
       .filter((r) => Number(r.ConFees || 0) > 0)
       .map((r) => ({
@@ -2485,7 +2657,7 @@ router.get('/sync', async (req, res) => {
         expenses: expenses.length,
         waitingList: waitingList.length,
         announcements: announcements.length,
-        consultancyFees: consultancyFees.length,
+        consultancyFees: consultancyFees.length + tableConsultancies.length,
         extraBriefs: extraBriefs.length,
         documents: documents.length,
       },
@@ -2499,7 +2671,7 @@ router.get('/sync', async (req, res) => {
         expenses,
         waitingList,
         announcements,
-        consultancyFees,
+        consultancyFees: [...tableConsultancies, ...consultancyFees],
         extraBriefs,
         documents: documents.map(withoutFile),
       }
@@ -2522,6 +2694,10 @@ router.get('/overview', async (req, res) => {
     const [paymentRow] = await query('SELECT COALESCE(SUM(Amount), 0) as totalPayment FROM payment')
     const [expenseRow] = await query('SELECT COALESCE(SUM(Amount), 0) as totalExpense FROM expense')
 
+    const [newConsultancyRow] = (await hasConsultancyTable())
+      ? await query('SELECT COALESCE(SUM(Amount), 0) as total FROM consultancy')
+      : [{ total: 0 }]
+
     res.json({
       success: true,
       data: {
@@ -2530,7 +2706,7 @@ router.get('/overview', async (req, res) => {
         totalBilling: Number(billingRow?.totalBilling || 0),
         totalPayment: Number(paymentRow?.totalPayment || 0),
         totalExpense: Number(expenseRow?.totalExpense || 0),
-        totalConsultancy: Number(clientRow?.totalConFees || 0),
+        totalConsultancy: Number(clientRow?.totalConFees || 0) + Number(newConsultancyRow?.total || 0),
       }
     })
   } catch (err) {

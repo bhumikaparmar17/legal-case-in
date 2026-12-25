@@ -192,7 +192,7 @@ const pendingIds = new Map() // "kind:tempId" -> promise of the real ID (null if
 const realIds = new Map() // "kind:tempId" -> real ID
 
 // What a real database ID looks like (plain number unless listed here)
-const SERVER_ID_FORMAT = { consultancy: /^CF-\d+$/, document: /^DOC-\d+$/, extraBrief: /^EB-\d+$/ }
+const SERVER_ID_FORMAT = { consultancy: /^C[FN]-\d+$/, document: /^DOC-\d+$/, extraBrief: /^EB-\d+$/ }
 
 export async function resolveServerId(kind, id) {
   const key = `${kind}:${id}`
@@ -720,9 +720,11 @@ export function savePayment(paymentData, updateCaseRecord = true) {
   syncCreate('payment', newId, PAYMENTS_KEY, async () => {
     // waits for a new case to be saved, and stops if it was not
     const caseId = paymentData.caseId ? await linkedId('case', paymentData.caseId) : ''
+    const billId = paymentData.billId ? await linkedId('bill', paymentData.billId) : ''
     return api.createPayment({
       ...apiPayload,
       caseId,
+      billId,
       paymentMode: newPayment.mode,
       clientId: await linkedId('client', apiPayload.clientId),
     })
@@ -761,6 +763,7 @@ export function updatePayment(id, paymentData) {
     clientId: await linkedId('client', updatedPayment.clientId),
     paymentDate: updatedPayment.paymentDate,
     ...(updatedPayment.caseId && { caseId: await linkedId('case', updatedPayment.caseId) }),
+    ...(updatedPayment.billId && { billId: await linkedId('bill', updatedPayment.billId) }),
     paymentMode: updatedPayment.mode,
     amount: updatedPayment.amount,
     paidAmount: updatedPayment.amount,
@@ -1441,7 +1444,7 @@ export function updateConsultancyFee(id, feeData) {
     remarks: fees[idx].remarks,
   }
   syncUpdate('consultancy', id, CONSULTANCY_KEY, previous, (realId) => api.updateConsultancyFee(realId, payload))
-    .then((ok) => ok && refreshPayments())
+    .then((ok) => ok && Promise.all([loadList(CONSULTANCY_KEY, api.getConsultancyFees), refreshPayments()]))
 
   return fees[idx]
 }
@@ -1452,7 +1455,7 @@ export function deleteConsultancyFee(id) {
   const removed = fees[index]
   writeStorage(CONSULTANCY_KEY, fees.filter((f) => !isRecord('consultancy', f, id)))
   syncDelete('consultancy', id, CONSULTANCY_KEY, removed, index, (realId) => api.deleteConsultancyFee(realId))
-    .then((ok) => ok && refreshPayments())
+    .then((ok) => ok && Promise.all([loadList(CONSULTANCY_KEY, api.getConsultancyFees), refreshPayments()]))
   return true
 }
 
