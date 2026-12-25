@@ -394,6 +394,12 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
         next.totalBillAmount = String(newTotal)
         next.dueAmount = String(due)
         next.status = newTotal > 0 && paid >= newTotal ? 'Paid' : paid > 0 ? 'Partial' : 'Due'
+      } else if (name === 'totalBillAmount') {
+        const total = Math.max(0, Number(value || 0))
+        const paid = Math.max(0, Number(next.paidAmount || 0))
+        const due = Math.max(0, total - paid)
+        next.dueAmount = String(due)
+        next.status = total > 0 && paid >= total ? 'Paid' : paid > 0 ? 'Partial' : 'Due'
       } else if (name === 'paidAmount') {
         const total = Number(next.totalBillAmount || 0)
         const paid = Math.max(0, Number(value || 0))
@@ -1184,10 +1190,11 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                       <input
                         type="number"
                         name="totalBillAmount"
-                        placeholder="Calculated Total"
-                        className={`form-input readonly-input ${billErrors.totalBillAmount ? 'input-err' : ''}`}
+                        min="0"
+                        placeholder="Enter or calculate total"
+                        className={`form-input ${billErrors.totalBillAmount ? 'input-err' : ''}`}
                         value={billFormData.totalBillAmount}
-                        readOnly
+                        onChange={handleBillInputChange}
                         style={{ fontSize: '16px', fontWeight: '800', color: '#1e3a8a', background: '#eff6ff' }}
                       />
                     </div>

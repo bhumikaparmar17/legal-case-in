@@ -237,3 +237,19 @@ CREATE TABLE IF NOT EXISTS `assistants` (
   PRIMARY KEY (`ID`),
   UNIQUE KEY `uniq_assistant_name` (`Name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- Auto-Synced Table: consultancy
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `consultancy` (
+  `ID` int NOT NULL AUTO_INCREMENT,
+  `ClientId` int NOT NULL,
+  `ConsultDate` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `Amount` decimal(10,2) NOT NULL DEFAULT '0.00',
+  `PaymentMode` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `Remarks` text COLLATE utf8mb4_unicode_ci,
+  `PaymentId` int DEFAULT NULL,
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`ID`),
+  KEY `idx_consultancy_client` (`ClientId`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
