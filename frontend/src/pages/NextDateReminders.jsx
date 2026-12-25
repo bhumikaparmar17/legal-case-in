@@ -678,8 +678,14 @@ export default function NextDateReminders() {
     try {
       const updated = updateCase(deleteConfirmCase.id, {
         nextDate: '',
+        clearNextDate: true,
       })
       setCases(getCases())
+      setTimeout(() => {
+        api.getReminders().then((data) => {
+          if (Array.isArray(data)) setReminders(data)
+        }).catch(() => {})
+      }, 500)
       if (actionCase && String(actionCase.id) === String(deleteConfirmCase.id)) {
         setActionCase(updated)
       }
@@ -727,14 +733,28 @@ export default function NextDateReminders() {
 
     try {
       let targetCase = newEntryForm.caseId ? cases.find((c) => c.id === newEntryForm.caseId) : null
+      // Typed (not selected) case: the same Case Number AND Court means it already exists
+      const sameText = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase()
+      let matchedByNumber = false
       if (!targetCase) {
-        targetCase = cases.find((c) => c.caseNumber && c.caseNumber.trim().toLowerCase() === newEntryForm.caseNumber.trim().toLowerCase())
+        targetCase = cases.find((c) =>
+          sameText(c.caseNumber || c.caseNo, newEntryForm.caseNumber) && sameText(c.courtName, newEntryForm.courtName)
+        )
+        matchedByNumber = Boolean(targetCase)
       }
 
       let finalCaseId = targetCase ? targetCase.id : null
-      let finalClientId = targetCase ? targetCase.clientId : (newEntryForm.clientId || 'CL-1001')
+      let finalClientId = targetCase ? targetCase.clientId : newEntryForm.clientId
 
-      if (targetCase) {
+      if (targetCase && matchedByNumber) {
+        // Only add the hearing: a short New Entry form must not overwrite the case's saved details
+        updateCase(targetCase.id, {
+          nextDate: newEntryForm.nextDate,
+          nextFor: newEntryForm.purpose || 'Court appearance',
+          ...(newEntryForm.ppName && { ppName: newEntryForm.ppName }),
+          ...(newEntryForm.notes && !(targetCase.caseDetails || targetCase.notes) && { notes: newEntryForm.notes }),
+        })
+      } else if (targetCase) {
         // Update existing case - preserve registered client name & phone
         const lockedClientName = newEntryForm.caseId ? (targetCase.clientName || newEntryForm.clientName) : newEntryForm.clientName
         const lockedPhone = newEntryForm.caseId ? (targetCase.phone ?? newEntryForm.phone) : newEntryForm.phone
@@ -756,6 +776,11 @@ export default function NextDateReminders() {
           ...newEntryForm,
           clientId: finalClientId,
           caseDetails: newEntryForm.notes || '',
+          caseNo: newEntryForm.caseNumber.trim(),
+          psCaseNo: newEntryForm.psCaseNumber,
+          caseFor: newEntryForm.purpose,
+          nextFor: newEntryForm.purpose,
+          lcName: newEntryForm.lc,
         })
         finalCaseId = saved.id
         finalClientId = saved.clientId
@@ -2337,7 +2362,7 @@ export default function NextDateReminders() {
 
                   <div style={{ background: '#fef2f2', border: '1px solid #fecaca', color: '#b91c1c', padding: '10px 12px', borderRadius: '8px', fontSize: '12px', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <AlertTriangle size={15} style={{ flexShrink: 0 }} />
-                    <span>Are you sure you want to delete this schedule entry? This will permanently remove it from the database.</span>
+                    <span>This will permanently delete the whole case and all its hearing history. To remove only the appearance date, use "Clear Date Only".</span>
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', flexWrap: 'wrap', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>

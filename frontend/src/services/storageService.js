@@ -544,9 +544,12 @@ export function updateCase(id, caseData) {
   const dueAmount = Math.max(0, totalFees - calculatedPaid)
 
   const previous = cases[idx]
+  // clearNextDate is a one-time instruction for the server, never part of the stored case
+  const { clearNextDate, ...fields } = caseData
+  const restoreDate = clearNextDate ? clearStoredDate(previous) : null
   const updatedCase = {
     ...cases[idx],
-    ...caseData,
+    ...fields,
     id: cases[idx].id, // CRITICAL: Preserve existing Case ID
     totalFees,
     paidAmount: calculatedPaid,
@@ -556,11 +559,38 @@ export function updateCase(id, caseData) {
 
   cases[idx] = updatedCase
   writeStorage(CASES_KEY, cases)
-  syncUpdate('case', id, CASES_KEY, previous, async (realId) => api.updateCase(realId, {
-    ...caseData,
-    ...(caseData.clientId !== undefined && { clientId: await linkedId('client', caseData.clientId) }),
-  }))
+  syncUpdate('case', id, CASES_KEY, previous, async (realId) => {
+    const payload = { ...caseData }
+    // 'CL-1001' is the on-screen default for a case with no client: do not link it to client 1001
+    if (payload.clientId === 'CL-1001' && !pendingIds.has('client:CL-1001')) delete payload.clientId
+    else if (payload.clientId !== undefined) payload.clientId = await linkedId('client', payload.clientId)
+    return api.updateCase(realId, payload)
+  }).then((ok) => {
+    if (!ok && restoreDate) restoreDate()
+  })
   return updatedCase
+}
+
+// Removes a case's current appearance date from the hearings kept in the browser.
+// Returns a function that puts it back if the server update fails.
+function clearStoredDate(cs) {
+  const date = cs.nextDate
+  if (!date) return null
+  const sameCase = (entry) => String(entry.caseId) === String(cs.id)
+  const reminders = getReminders()
+  const appearances = getAppearances()
+  const clearedReminders = reminders.filter((r) => sameCase(r) && r.nextDate === date)
+  const removedAppearances = appearances.filter((a) => sameCase(a) && (a.appearanceDate || a.nextDate) === date)
+
+  writeStorage(REMINDERS_KEY, reminders.map((r) =>
+    clearedReminders.includes(r) ? { ...r, nextDate: '', hearingDate: '', date: '' } : r
+  ))
+  writeStorage(APPEARANCES_KEY, appearances.filter((a) => !removedAppearances.includes(a)))
+
+  return () => {
+    writeStorage(REMINDERS_KEY, getReminders().map((r) => clearedReminders.find((c) => c.id === r.id) || r))
+    writeStorage(APPEARANCES_KEY, [...removedAppearances, ...getAppearances()])
+  }
 }
 
 export function deleteCase(id) {

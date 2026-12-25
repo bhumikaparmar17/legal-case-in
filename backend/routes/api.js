@@ -411,6 +411,14 @@ router.put('/cases/:id', requireId(), async (req, res) => {
       ]
     )
 
+    // "Clear Date Only": blank the current appearance date. Hearing rows are kept, none are deleted.
+    if (req.body.clearNextDate === true) {
+      const [latest] = await query('SELECT NextDate FROM casenext WHERE CaseId = ? ORDER BY ID DESC LIMIT 1', [id])
+      if (latest && latest.NextDate) {
+        await query("UPDATE casenext SET NextDate = '' WHERE CaseId = ? AND NextDate = ?", [id, latest.NextDate])
+      }
+    }
+
     const nextDateVal = req.body.nextDate
     const nextForVal = req.body.nextFor || req.body.purpose || req.body.caseFor || req.body.for || forVal
     if (nextDateVal) {
