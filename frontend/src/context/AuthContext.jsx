@@ -1,4 +1,4 @@
-import { createContext, useContext, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { api } from '../services/api.js'
 
 const AuthContext = createContext(null)
@@ -42,7 +42,7 @@ export function AuthProvider({ children }) {
     try {
       const res = await api.login({ username: cleanUser, password })
       if (res && res.ok) {
-        const u = { username: res.user?.username || cleanUser, name: res.user?.name || 'Anupam Maity', loginAt: Date.now() }
+        const u = { username: res.user?.username || cleanUser, name: res.user?.name || 'Anupam Maity', token: res.token, loginAt: Date.now() }
         persistSession(u)
         return { ok: true }
       }
@@ -76,6 +76,12 @@ export function AuthProvider({ children }) {
     }
     setUser(null)
   }
+
+  // The backend rejected the login token (expired or missing): return to the login page
+  useEffect(() => {
+    window.addEventListener('legalcase-auth-required', logout)
+    return () => window.removeEventListener('legalcase-auth-required', logout)
+  }, [])
 
   return (
     <AuthContext.Provider value={{ user, login, logout, updateUserName }}>

@@ -4,6 +4,10 @@ const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')
 const db = require('../config/db')
+const { createToken, requireAuth } = require('../middleware/auth')
+
+// Every route below needs a login token, except the public ones listed in middleware/auth.js
+router.use(requireAuth)
 
 const DATA_DIR = path.join(__dirname, '..', 'data')
 const UPLOADS_DOCS_DIR = path.join(__dirname, '..', 'uploads', 'documents')
@@ -2405,6 +2409,7 @@ router.post('/auth/login', async (req, res) => {
       return res.json({
         ok: true,
         user: { username: profile.username, name: profile.name },
+        token: createToken(profile.username),
       })
     }
     return res.status(401).json({ ok: false, message: 'Invalid username or password' })

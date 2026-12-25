@@ -15,15 +15,43 @@ function notifyApiWriteError(endpoint, method, status, message) {
   }
 }
 
+// Login session saved by AuthContext; `token` proves the login to the backend
+const SESSION_KEY = 'legalcase_user'
+
+function getToken() {
+  try {
+    return JSON.parse(sessionStorage.getItem(SESSION_KEY))?.token || ''
+  } catch {
+    return ''
+  }
+}
+
+// fetch() with the login token attached; reports an expired or missing login
+async function authFetch(url, options = {}) {
+  const token = getToken()
+  const res = await fetch(url, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...(options.headers || {}),
+    },
+  })
+  // Ignore late replies to requests sent before the current login
+  if (res.status === 401 && token === getToken()) {
+    const body = await res.clone().json().catch(() => null)
+    if (body?.code === 'AUTH_REQUIRED') {
+      window.dispatchEvent(new Event('legalcase-auth-required'))
+    }
+  }
+  return res
+}
+
 async function request(endpoint, options = {}) {
   const method = String(options.method || 'GET').toUpperCase()
   try {
-    const res = await fetch(`${API_BASE}${endpoint}`, {
+    const res = await authFetch(`${API_BASE}${endpoint}`, {
       cache: 'no-store',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(options.headers || {}),
-      },
       ...options,
     })
     if (!res.ok) {
@@ -136,17 +164,15 @@ export const api = {
   // Advocate Profile & Auth Settings
   getAdvocateProfile: () => request('/advocate-profile'),
   updateAdvocateProfile: async (data) => {
-    const res = await fetch(`${API_BASE}/advocate-profile`, {
+    const res = await authFetch(`${API_BASE}/advocate-profile`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
     return res.json()
   },
   updateAdvocatePassword: async (data) => {
-    const res = await fetch(`${API_BASE}/advocate-password`, {
+    const res = await authFetch(`${API_BASE}/advocate-password`, {
       method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
     return res.json()
