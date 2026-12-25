@@ -60,6 +60,136 @@ export default function WaitingList() {
     notes: '',
   }
   const [formData, setFormData] = useState(initialForm)
+  const ASSISTANTS_KEY = 'legalcase_assistants'
+  const [assistants, setAssistants] = useState(() => {
+    try {
+      const raw = localStorage.getItem(ASSISTANTS_KEY)
+      const parsed = raw ? JSON.parse(raw) : []
+      return Array.isArray(parsed) ? parsed : []
+    } catch {
+      return []
+    }
+  })
+  const [showManageAssistants, setShowManageAssistants] = useState(false)
+  const [assistantModalOpen, setAssistantModalOpen] = useState(false)
+  const [editingAssistantId, setEditingAssistantId] = useState(null)
+  const initialAssistantForm = {
+    name: '',
+    role: 'Chamber Assistant',
+    phone: '',
+    otherPhones: [],
+    address: '',
+    joiningDate: new Date().toISOString().split('T')[0],
+  }
+  const [assistantForm, setAssistantForm] = useState(initialAssistantForm)
+  const [savingAssistant, setSavingAssistant] = useState(false)
+
+  const handleOpenAddAssistantModal = () => {
+    setEditingAssistantId(null)
+    setAssistantForm({
+      ...initialAssistantForm,
+      joiningDate: new Date().toISOString().split('T')[0],
+    })
+    setShowManageAssistants(false)
+    setAssistantModalOpen(true)
+  }
+
+  const handleOpenEditAssistantModal = (a) => {
+    setEditingAssistantId(a.id)
+    setAssistantForm({
+      name: a.name || '',
+      role: a.role || 'Chamber Assistant',
+      phone: a.phone || '',
+      otherPhones: Array.isArray(a.otherPhones) ? a.otherPhones : [],
+      address: a.address || '',
+      joiningDate: a.joiningDate || new Date().toISOString().split('T')[0],
+    })
+    setAssistantModalOpen(true)
+  }
+
+  const handleSaveAssistant = async (e) => {
+    e.preventDefault()
+    const cleanName = String(assistantForm.name || '').trim()
+    if (!cleanName) {
+      showToast('error', 'Assistant full name is required.')
+      return
+    }
+    const cleanOtherPhones = (assistantForm.otherPhones || [])
+      .map((p) => String(p || '').trim())
+      .filter(Boolean)
+    const payload = {
+      name: cleanName,
+      role: String(assistantForm.role || 'Chamber Assistant').trim() || 'Chamber Assistant',
+      phone: String(assistantForm.phone || '').trim(),
+      otherPhones: cleanOtherPhones,
+      address: String(assistantForm.address || '').trim(),
+      joiningDate: assistantForm.joiningDate || '',
+    }
+
+    setSavingAssistant(true)
+    try {
+      let savedObj
+      if (editingAssistantId && !String(editingAssistantId).startsWith('local-')) {
+        savedObj = await api.updateAssistant(editingAssistantId, payload).catch(() => ({
+          id: editingAssistantId,
+          ...payload,
+        }))
+      } else {
+        savedObj = await api.createAssistant(payload).catch(() => ({
+          id: editingAssistantId || `local-${Date.now()}`,
+          ...payload,
+        }))
+      }
+
+      const existsIdx = assistants.findIndex(
+        (a) =>
+          String(a.id) === String(savedObj.id) ||
+          a.name.toLowerCase() === savedObj.name.toLowerCase()
+      )
+      const nextList =
+        existsIdx !== -1
+          ? assistants.map((a, idx) => (idx === existsIdx ? savedObj : a))
+          : [...assistants, savedObj]
+      nextList.sort((a, b) => a.name.localeCompare(b.name))
+      persistAssistantsLocal(nextList)
+      setFormData((p) => ({ ...p, staffName: savedObj.name }))
+      setAssistantModalOpen(false)
+      showToast(
+        'success',
+        editingAssistantId
+          ? `Assistant "${savedObj.name}" updated!`
+          : `Assistant "${savedObj.name}" added!`
+      )
+    } catch (err) {
+      showToast('error', err.message || 'Failed to save assistant.')
+    } finally {
+      setSavingAssistant(false)
+    }
+  }
+
+  const handleDeleteAssistant = async (assistantObj) => {
+    if (!assistantObj) return
+    try {
+      await api.deleteAssistant(assistantObj.id).catch(() => {})
+      const nextList = assistants.filter((a) => String(a.id) !== String(assistantObj.id))
+      persistAssistantsLocal(nextList)
+      if (String(formData.staffName || '').trim().toLowerCase() === String(assistantObj.name || '').trim().toLowerCase()) {
+        setFormData((p) => ({ ...p, staffName: '' }))
+      }
+      showToast('info', `Assistant "${assistantObj.name}" removed.`)
+    } catch (err) {
+      showToast('error', err.message || 'Failed to delete assistant.')
+    }
+  }
+
+  const persistAssistantsLocal = (items) => {
+    setAssistants(items)
+    try {
+      localStorage.setItem(ASSISTANTS_KEY, JSON.stringify(items))
+    } catch {
+      /* ignore */
+    }
+  }
 
   useEffect(() => {
     // 1. Live API fetch on mount -> registers in DevTools Network tab
@@ -73,6 +203,10 @@ export default function WaitingList() {
 
     api.getAnnouncements().then((data) => {
       if (Array.isArray(data)) setAnnouncements(data)
+    }).catch(() => {})
+
+    api.getAssistants().then((data) => {
+      if (Array.isArray(data)) persistAssistantsLocal(data)
     }).catch(() => {})
 
     // 2. Storage event listener for reactivity (avoid re-reading 3,000+ clients on every status change)
@@ -429,27 +563,29 @@ export default function WaitingList() {
                     filteredList.map((w, idx) => (
                       <tr key={w.id}>
                         <td>
-                          <span className="sl-badge" style={{ fontWeight: '700', color: '#475569', fontSize: '12px' }}>
+                          <span className="sl-badge" style={{ fontWeight: '700', color: '#475569', fontSize: '13px' }}>
                             {idx + 1}
                           </span>
                         </td>
                         <td>
-                          <strong className="primary-text">{w.clientName}</strong>
+                          <strong className="primary-text" style={{ fontSize: '14px', fontWeight: '700', color: '#0f172a', letterSpacing: '0.15px' }}>
+                            {w.clientName}
+                          </strong>
                         </td>
                         <td>
-                          <span style={{ fontSize: '12px', color: '#334155', whiteSpace: 'pre-line' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '500', color: '#334155', whiteSpace: 'pre-line' }}>
                             {w.address || w.purpose || '—'}
                           </span>
                         </td>
                         <td>
-                          <span style={{ fontSize: '12px', fontWeight: '600', color: '#1e293b' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: '#1e293b' }}>
                             {w.phone || '—'}
                           </span>
                         </td>
                         <td>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span className="cell-date">{w.date}</span>
-                            <span style={{ fontSize: '11px', fontWeight: '700', color: '#0f172a' }}>{w.timeSlot}</span>
+                            <span className="cell-date" style={{ fontSize: '12.5px', fontWeight: '600', color: '#475569' }}>{w.date}</span>
+                            <span style={{ fontSize: '12.5px', fontWeight: '700', color: '#0f172a' }}>{w.timeSlot}</span>
                           </div>
                         </td>
                         <td>
@@ -463,7 +599,7 @@ export default function WaitingList() {
                               gap: '6px',
                               padding: '4px 10px',
                               borderRadius: '20px',
-                              fontSize: '11px',
+                              fontSize: '12px',
                               fontWeight: '700',
                               cursor: 'pointer',
                               border: w.consultancyType === 'Emergency' ? '1px solid #f87171' : '1px solid #bfdbfe',
@@ -477,12 +613,12 @@ export default function WaitingList() {
                               <>
                                 <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#dc2626', display: 'inline-block' }} />
                                 <span>🚨 Emergency</span>
-                                <span style={{ fontSize: '9px', background: '#fee2e2', color: '#991b1b', padding: '1px 5px', borderRadius: '8px' }}>Active</span>
+                                <span style={{ fontSize: '10px', background: '#fee2e2', color: '#991b1b', padding: '1px 5px', borderRadius: '8px' }}>Active</span>
                               </>
                             ) : (
                               <>
                                 <span>👥 Conference</span>
-                                <span style={{ fontSize: '9px', background: '#e0f2fe', color: '#0369a1', padding: '1px 5px', borderRadius: '8px' }}>⚡ Shift</span>
+                                <span style={{ fontSize: '10px', background: '#e0f2fe', color: '#0369a1', padding: '1px 5px', borderRadius: '8px' }}>⚡ Shift</span>
                               </>
                             )}
                           </button>
@@ -492,10 +628,10 @@ export default function WaitingList() {
                             value={w.status}
                             onChange={(e) => handleStatusChange(w.id, e.target.value)}
                             style={{
-                              fontSize: '11px',
+                              fontSize: '12.5px',
                               fontWeight: '700',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
+                              padding: '4px 8px',
+                              borderRadius: '5px',
                               border: '1px solid #cbd5e1',
                               background: w.status === 'Waiting' ? '#fef3c7' : w.status === 'In Consultation' ? '#eff6ff' : '#dcfce7',
                               color: w.status === 'Waiting' ? '#b45309' : w.status === 'In Consultation' ? '#1d4ed8' : '#15803d',
@@ -508,7 +644,7 @@ export default function WaitingList() {
                           </select>
                         </td>
                         <td>
-                          <span style={{ fontSize: '12px', fontWeight: '600', color: (w.staffName || w.registeredBy) ? '#0f172a' : '#94a3b8' }}>
+                          <span style={{ fontSize: '13px', fontWeight: '600', color: (w.staffName || w.registeredBy) ? '#0f172a' : '#94a3b8' }}>
                             {w.staffName || w.registeredBy || '—'}
                           </span>
                         </td>
@@ -805,48 +941,214 @@ export default function WaitingList() {
                       <label className="field-lbl" style={{ marginBottom: 0 }}>
                         Registered By (Assistant Name / Advocate Name)
                       </label>
-                      <div style={{ display: 'inline-flex', gap: '6px' }}>
+                      <div style={{ display: 'inline-flex', gap: '6px', alignItems: 'center' }}>
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, staffName: 'Assistant' }))}
+                          onClick={handleOpenAddAssistantModal}
                           style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
                             padding: '3px 9px',
                             borderRadius: '6px',
                             fontSize: '11px',
                             fontWeight: '700',
                             cursor: 'pointer',
-                            border: formData.staffName === 'Assistant' ? '1px solid #0d9488' : '1px solid #cbd5e1',
-                            background: formData.staffName === 'Assistant' ? '#f0fdfa' : '#ffffff',
-                            color: formData.staffName === 'Assistant' ? '#0f766e' : '#334155',
+                            border: '1px solid #0d9488',
+                            background: '#f0fdfa',
+                            color: '#0f766e',
                           }}
+                          title="Add new assistant with full details"
                         >
-                          Assistant
+                          <Plus size={12} />
+                          <span>Add Assistant</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => setFormData((p) => ({ ...p, staffName: OFFICE.name || 'Advocate' }))}
+                          onClick={() => setShowManageAssistants((prev) => !prev)}
                           style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
                             padding: '3px 9px',
                             borderRadius: '6px',
                             fontSize: '11px',
                             fontWeight: '700',
                             cursor: 'pointer',
-                            border: formData.staffName === (OFFICE.name || 'Advocate') ? '1px solid #d97706' : '1px solid #cbd5e1',
-                            background: formData.staffName === (OFFICE.name || 'Advocate') ? '#fffbeb' : '#ffffff',
-                            color: formData.staffName === (OFFICE.name || 'Advocate') ? '#b45309' : '#334155',
+                            border: showManageAssistants ? '1px solid #dc2626' : '1px solid #cbd5e1',
+                            background: showManageAssistants ? '#fff1f2' : '#f8fafc',
+                            color: showManageAssistants ? '#dc2626' : '#334155',
                           }}
+                          title="Manage / Edit / Delete saved assistants"
                         >
-                          Advocate
+                          <Trash2 size={11} />
+                          <span>Manage ({assistants.length})</span>
                         </button>
                       </div>
                     </div>
-                    <input
-                      type="text"
-                      className="form-input"
-                      value={formData.staffName}
-                      onChange={(e) => setFormData((p) => ({ ...p, staffName: e.target.value }))}
-                      placeholder="Enter assistant name or advocate name..."
-                    />
+
+                    {showManageAssistants && (
+                      <div
+                        style={{
+                          marginBottom: '8px',
+                          padding: '8px 10px',
+                          borderRadius: '8px',
+                          border: '1px solid #e2e8f0',
+                          background: '#f8fafc',
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                          <span style={{ fontSize: '11px', fontWeight: '700', color: '#334155' }}>
+                            Saved Assistants ({assistants.length})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setShowManageAssistants(false)}
+                            style={{ border: 'none', background: 'transparent', fontSize: '11px', color: '#64748b', cursor: 'pointer', fontWeight: '600' }}
+                          >
+                            Close
+                          </button>
+                        </div>
+                        {assistants.length === 0 ? (
+                          <div style={{ fontSize: '11.5px', color: '#64748b', padding: '2px 0' }}>
+                            No assistants added yet.
+                          </div>
+                        ) : (
+                          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                            {assistants.map((a) => (
+                              <div
+                                key={`mng-${a.id}`}
+                                style={{
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: '6px',
+                                  padding: '3px 8px',
+                                  borderRadius: '6px',
+                                  background: '#ffffff',
+                                  border: '1px solid #cbd5e1',
+                                  fontSize: '12px',
+                                  fontWeight: '600',
+                                  color: '#0f172a',
+                                }}
+                              >
+                                <div>
+                                  <span>{a.name}</span>
+                                  {a.phone && (
+                                    <span style={{ fontSize: '10.5px', color: '#64748b', marginLeft: '5px', fontWeight: '500' }}>
+                                      ({a.phone})
+                                    </span>
+                                  )}
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditAssistantModal(a)}
+                                  style={{
+                                    border: 'none',
+                                    background: '#eff6ff',
+                                    color: '#2563eb',
+                                    width: '18px',
+                                    height: '18px',
+                                    borderRadius: '4px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                  }}
+                                  title={`Edit ${a.name}`}
+                                >
+                                  <Edit3 size={11} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteAssistant(a)}
+                                  style={{
+                                    border: 'none',
+                                    background: '#fee2e2',
+                                    color: '#dc2626',
+                                    width: '18px',
+                                    height: '18px',
+                                    borderRadius: '4px',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    cursor: 'pointer',
+                                    padding: 0,
+                                  }}
+                                  title={`Delete ${a.name}`}
+                                >
+                                  <Trash2 size={11} />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {(() => {
+                      const advocateLabel = OFFICE.name || 'ANUPAM MAITY (ADVOCATE)'
+                      const selectedAssistantObj = assistants.find(
+                        (a) => a.name.toLowerCase() === String(formData.staffName || '').trim().toLowerCase()
+                      )
+                      const isCustomValue =
+                        Boolean(formData.staffName) &&
+                        formData.staffName !== advocateLabel &&
+                        !selectedAssistantObj
+
+                      return (
+                        <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                          <select
+                            className="form-input form-select"
+                            value={formData.staffName}
+                            onChange={(e) => setFormData((p) => ({ ...p, staffName: e.target.value }))}
+                          >
+                            <option value="">-- Select Assistant / Advocate --</option>
+                            <option value={advocateLabel}>{advocateLabel} (Advocate)</option>
+                            {assistants.map((a) => (
+                              <option key={a.id} value={a.name}>
+                                {a.name} (Assistant)
+                              </option>
+                            ))}
+                            {isCustomValue && (
+                              <option value={formData.staffName}>{formData.staffName}</option>
+                            )}
+                          </select>
+
+                          {selectedAssistantObj && (
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                try {
+                                  await api.deleteAssistant(selectedAssistantObj.id).catch(() => {})
+                                  const nextList = assistants.filter((a) => a.id !== selectedAssistantObj.id)
+                                  persistAssistantsLocal(nextList)
+                                  setFormData((p) => ({ ...p, staffName: '' }))
+                                  showToast('info', `Assistant "${selectedAssistantObj.name}" removed.`)
+                                } catch (err) {
+                                  showToast('error', err.message || 'Failed to delete assistant.')
+                                }
+                              }}
+                              style={{
+                                padding: '8px 10px',
+                                borderRadius: '6px',
+                                border: '1px solid #fecaca',
+                                background: '#fff1f2',
+                                color: '#dc2626',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                flexShrink: 0,
+                              }}
+                              title={`Delete assistant "${selectedAssistantObj.name}"`}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          )}
+                        </div>
+                      )
+                    })()}
                   </div>
 
                   <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px', marginTop: '6px' }}>
@@ -1124,6 +1426,192 @@ export default function WaitingList() {
               </div>
             </div>
           )}
+          {/* Add / Edit Chamber Assistant Modal */}
+          {assistantModalOpen && (
+            <div className="mgmt-modal-overlay" style={{ zIndex: 10050 }} onClick={() => setAssistantModalOpen(false)}>
+              <div
+                className="mgmt-modal-box"
+                style={{
+                  maxWidth: '500px',
+                  width: '92%',
+                  padding: '22px 24px',
+                  borderRadius: '12px',
+                  border: '1.5px solid #cbd5e1',
+                  boxShadow: '0 20px 40px rgba(15, 23, 42, 0.24)',
+                  maxHeight: '90vh',
+                  overflowY: 'auto',
+                  background: '#ffffff',
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
+                  <div>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+                      {editingAssistantId ? 'Edit Chamber Assistant Details' : 'Add New Chamber Assistant'}
+                    </h3>
+                    <small style={{ color: '#64748b', fontSize: '11.5px' }}>
+                      Important staff details for Waiting List registration
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="clear-search-btn"
+                    onClick={() => setAssistantModalOpen(false)}
+                    style={{ width: '30px', height: '30px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveAssistant}>
+                  <div className="form-row-2" style={{ gap: '10px', marginBottom: '12px' }}>
+                    <div className="form-field">
+                      <label className="field-lbl">Assistant Full Name <span className="req">*</span></label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={assistantForm.name}
+                        onChange={(e) => setAssistantForm((p) => ({ ...p, name: e.target.value }))}
+                        placeholder="e.g. Subhajit Das"
+                        required
+                        autoFocus
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-lbl">Designation / Role</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={assistantForm.role}
+                        onChange={(e) => setAssistantForm((p) => ({ ...p, role: e.target.value }))}
+                        placeholder="e.g. Chamber Assistant / Clerk"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-row-2" style={{ gap: '10px', marginBottom: '12px' }}>
+                    <div className="form-field">
+                      <label className="field-lbl">Primary Mobile Number <span className="req">*</span></label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={assistantForm.phone}
+                        onChange={(e) => setAssistantForm((p) => ({ ...p, phone: e.target.value }))}
+                        placeholder="e.g. 9876543210"
+                        required
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-lbl">Joining Date</label>
+                      <input
+                        type="date"
+                        className="form-input"
+                        value={assistantForm.joiningDate}
+                        onChange={(e) => setAssistantForm((p) => ({ ...p, joiningDate: e.target.value }))}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Multiple Phone Numbers */}
+                  <div className="form-field" style={{ marginBottom: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <label className="field-lbl" style={{ marginBottom: 0 }}>Additional Phone Numbers (Optional)</label>
+                      <button
+                        type="button"
+                        onClick={() => setAssistantForm((p) => ({ ...p, otherPhones: [...(p.otherPhones || []), ''] }))}
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          padding: '3px 9px',
+                          borderRadius: '6px',
+                          fontSize: '11px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          border: '1px solid #2563eb',
+                          background: '#eff6ff',
+                          color: '#1d4ed8',
+                        }}
+                      >
+                        <Plus size={11} />
+                        <span>Add Phone</span>
+                      </button>
+                    </div>
+                    {(assistantForm.otherPhones || []).length === 0 ? (
+                      <div style={{ fontSize: '11.5px', color: '#64748b' }}>
+                        Click "+ Add Phone" to add alternate mobile numbers.
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                        {(assistantForm.otherPhones || []).map((ph, idx) => (
+                          <div key={`ext-ph-${idx}`} style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                            <input
+                              type="text"
+                              className="form-input"
+                              value={ph}
+                              onChange={(e) => {
+                                const next = [...(assistantForm.otherPhones || [])]
+                                next[idx] = e.target.value
+                                setAssistantForm((p) => ({ ...p, otherPhones: next }))
+                              }}
+                              placeholder={`Alternate Phone #${idx + 1}`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const next = (assistantForm.otherPhones || []).filter((_, i) => i !== idx)
+                                setAssistantForm((p) => ({ ...p, otherPhones: next }))
+                              }}
+                              style={{
+                                border: '1px solid #fecaca',
+                                background: '#fff1f2',
+                                color: '#dc2626',
+                                padding: '7px 9px',
+                                borderRadius: '6px',
+                                cursor: 'pointer',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                              }}
+                              title="Remove phone number"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="form-field" style={{ marginBottom: '16px' }}>
+                    <label className="field-lbl">Address</label>
+                    <textarea
+                      rows={2}
+                      className="form-input form-textarea"
+                      style={{ padding: '9px 12px', minHeight: '64px', fontSize: '13px' }}
+                      value={assistantForm.address}
+                      onChange={(e) => setAssistantForm((p) => ({ ...p, address: e.target.value }))}
+                      placeholder="Enter assistant residential address..."
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '14px' }}>
+                    <button type="button" className="btn-secondary" onClick={() => setAssistantModalOpen(false)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={savingAssistant}
+                      style={{ background: '#0d9488', borderColor: '#0f766e' }}
+                    >
+                      {savingAssistant ? 'Saving...' : (editingAssistantId ? 'Update Assistant' : 'Save Assistant')}
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
           <DataImportModal
             isOpen={!!importEntity}
             onClose={() => setImportEntity(null)}

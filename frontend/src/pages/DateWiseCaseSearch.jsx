@@ -29,7 +29,7 @@ export default function DateWiseCaseSearch() {
   const [search, setSearch] = useState('')
   const [viewMode, setViewMode] = useState('table') // 'table' | 'pdf'
   const [pdfPage, setPdfPage] = useState(1)
-  const PDF_PAGE_SIZE = 9
+  const PDF_PAGE_SIZE = 7
 
   useEffect(() => {
     api.getCases().then((data) => {
@@ -304,6 +304,20 @@ export default function DateWiseCaseSearch() {
                 break-inside: avoid;
                 page-break-inside: avoid;
               }
+              .pdf-sheet-panel .pdf-col-header {
+                font-size: 11.5px !important;
+              }
+              .pdf-sheet-panel .pdf-entry-row {
+                font-size: 12px !important;
+                line-height: 1.38 !important;
+                padding-top: 7px !important;
+              }
+              .pdf-sheet-panel .pdf-client-name {
+                font-size: 15px !important;
+              }
+              .pdf-sheet-panel .pdf-ref-row {
+                font-size: 11.5px !important;
+              }
               .table-scroll-container {
                 overflow: visible !important;
                 max-height: none !important;
@@ -510,28 +524,28 @@ export default function DateWiseCaseSearch() {
 {
   viewMode === 'pdf' && (
     <div className="panel pdf-sheet-panel" style={{ background: '#ffffff', borderRadius: '8px', border: '1.5px solid #0f172a', padding: '12px 16px', boxShadow: '0 4px 12px rgba(0,0,0,0.06)' }}>
-      {/* Advocate Letterhead Header (Compact & Print-Safe Logos) */}
+      {/* Advocate Letterhead Header (Stylish Crest Logos & Typography) */}
       <div
         style={{
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
-          gap: '10px',
+          gap: '14px',
           paddingTop: '10px',
-          paddingBottom: '16px',
-          marginBottom: '6px',
-          borderBottom: '2px solid #0f172a',
+          paddingBottom: '14px',
+          marginBottom: '8px',
+          borderBottom: '2.5px solid #0f172a',
         }}
       >
         <div
           style={{
-            width: '56px',
-            height: '56px',
+            width: '66px',
+            height: '66px',
             borderRadius: '50%',
-            backgroundColor: '#0f172a',
-            color: '#ffffff',
-            border: '2px solid #0f172a',
-            boxShadow: 'inset 0 0 0 2px #ffffff',
+            background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
+            color: '#fde68a',
+            border: '2.5px solid #b45309',
+            boxShadow: 'inset 0 0 0 2px #fde68a, 0 2px 6px rgba(15, 23, 42, 0.25)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -541,34 +555,56 @@ export default function DateWiseCaseSearch() {
             printColorAdjust: 'exact',
           }}
         >
-          <Scale size={20} strokeWidth={2.2} color="#ffffff" />
-          <span style={{ fontSize: '7px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+          <Scale size={24} strokeWidth={2.2} color="#fde68a" />
+          <span style={{ fontSize: '7.5px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px', color: '#fde68a' }}>ADVOCATE</span>
         </div>
 
-        <div style={{ textAlign: 'center', flex: 1, padding: '6px' }}>
-          <div style={{ fontSize: '26px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.4px', lineHeight: 1.3, textDecoration: 'underline', textUnderlineOffset: '5px' }}>
+        <div style={{ textAlign: 'center', flex: 1, padding: '4px 8px' }}>
+          <div
+            style={{
+              display: 'inline-block',
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '32px',
+              fontWeight: '900',
+              color: '#0f172a',
+              letterSpacing: '2px',
+              lineHeight: 1.2,
+              paddingBottom: '4px',
+              borderBottom: '2.5px solid #b45309',
+            }}
+          >
             ANUPAM MAITY
           </div>
-          <div style={{ fontSize: '12px', fontWeight: '800', color: '#0f172a', marginTop: '8px', letterSpacing: '0.35px', lineHeight: 1.4 }}>
+          <div
+            style={{
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '13px',
+              fontWeight: '800',
+              color: '#1e293b',
+              marginTop: '7px',
+              letterSpacing: '0.8px',
+              lineHeight: 1.35,
+            }}
+          >
             ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION
           </div>
-          <div style={{ fontSize: '11.5px', fontWeight: '800', color: '#0f172a', marginTop: '3px', letterSpacing: '0.35px', lineHeight: 1.35 }}>
+          <div style={{ fontSize: '12px', fontWeight: '700', color: '#334155', marginTop: '3px', letterSpacing: '0.6px', lineHeight: 1.35 }}>
             CONTAI :: PURBA MEDINIPUR
           </div>
-          <div style={{ fontSize: '12.5px', fontWeight: '700', color: '#0f172a', marginTop: '5px', letterSpacing: '0.4px', lineHeight: 1.35 }}>
+          <div style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', marginTop: '4px', letterSpacing: '0.5px', lineHeight: 1.35 }}>
             PHONE NO: {OFFICE.phone}
           </div>
         </div>
 
         <div
           style={{
-            width: '56px',
-            height: '56px',
+            width: '66px',
+            height: '66px',
             borderRadius: '50%',
-            backgroundColor: '#0f172a',
-            color: '#ffffff',
-            border: '2px solid #0f172a',
-            boxShadow: 'inset 0 0 0 2px #ffffff',
+            background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
+            color: '#fde68a',
+            border: '2.5px solid #b45309',
+            boxShadow: 'inset 0 0 0 2px #fde68a, 0 2px 6px rgba(15, 23, 42, 0.25)',
             display: 'flex',
             flexDirection: 'column',
             alignItems: 'center',
@@ -578,13 +614,13 @@ export default function DateWiseCaseSearch() {
             printColorAdjust: 'exact',
           }}
         >
-          <Scale size={20} strokeWidth={2.2} color="#ffffff" />
-          <span style={{ fontSize: '7px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+          <Scale size={24} strokeWidth={2.2} color="#fde68a" />
+          <span style={{ fontSize: '7.5px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px', color: '#fde68a' }}>ADVOCATE</span>
         </div>
       </div>
 
       {/* 2-Row Column Header Strip (Matches Reference Register Format) */}
-      <div style={{ borderBottom: '1.5px solid #0f172a', paddingBottom: '3px', marginBottom: '2px', fontSize: '10px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
+      <div className="pdf-col-header" style={{ borderBottom: '1.5px solid #0f172a', paddingBottom: '4px', marginBottom: '3px', fontSize: '11px', fontWeight: '800', color: '#0f172a', textTransform: 'uppercase' }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1.05fr 1.15fr 1.1fr 1.25fr 1.15fr', gap: '6px', marginBottom: '1px' }}>
           <span>CASE NO</span>
           <span>PS CASE</span>
@@ -612,13 +648,14 @@ export default function DateWiseCaseSearch() {
             return (
               <div
                 key={rec.id || serialNo}
+                className="pdf-entry-row"
                 style={{
-                  padding: '4px 0 0',
+                  padding: '6px 0 0',
                   background: '#ffffff',
                   breakInside: 'avoid',
                   pageBreakInside: 'avoid',
-                  fontSize: '10px',
-                  lineHeight: '1.25',
+                  fontSize: '11.5px',
+                  lineHeight: '1.35',
                   color: '#0f172a',
                 }}
               >
@@ -679,7 +716,7 @@ export default function DateWiseCaseSearch() {
                         color: '#ffffff',
                         padding: '1px 6px',
                         borderRadius: '2px',
-                        fontSize: '9.5px',
+                        fontSize: '10.5px',
                         fontWeight: '800',
                         letterSpacing: '0.2px',
                         textTransform: 'uppercase',
@@ -703,7 +740,7 @@ export default function DateWiseCaseSearch() {
                       borderRadius: '2px',
                       padding: '0 6px',
                       fontWeight: '800',
-                      fontSize: '10px',
+                      fontSize: '11px',
                       minWidth: '42px',
                       textAlign: 'center',
                       flexShrink: 0,
@@ -713,7 +750,7 @@ export default function DateWiseCaseSearch() {
                   >
                     {rec.clientId && rec.clientId !== '—' ? `ID no. ${rec.clientId}` : '—'}
                   </span>
-                  <span style={{ fontSize: '12.5px', fontWeight: '900', lineHeight: '1.25', color: '#0f172a' }}>
+                  <span className="pdf-client-name" style={{ fontSize: '14.5px', fontWeight: '900', lineHeight: '1.25', color: '#0f172a' }}>
                     {rec.clientName || '—'}
                   </span>
                 </div>
@@ -742,7 +779,7 @@ export default function DateWiseCaseSearch() {
                           color: '#ffffff',
                           padding: '0 6px',
                           borderRadius: '2px',
-                          fontSize: '9px',
+                          fontSize: '10px',
                           fontWeight: '800',
                           letterSpacing: '0.3px',
                           WebkitPrintColorAdjust: 'exact',
@@ -757,12 +794,13 @@ export default function DateWiseCaseSearch() {
 
                 {/* Line 4: Ref Name (+ Ref Ph No) & FOR: */}
                 <div
+                  className="pdf-ref-row"
                   style={{
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     gap: '12px',
-                    fontSize: '9.8px',
+                    fontSize: '11px',
                     color: '#1e293b',
                   }}
                 >

@@ -122,6 +122,12 @@ export const api = {
   recallWaitingListEntry: (id) => request(`/waiting-list/${id}/recall`, { method: 'POST' }),
   deleteWaitingListEntry: (id) => request(`/waiting-list/${id}`, { method: 'DELETE' }),
 
+  // Chamber Assistants (Dropdown for Waiting List)
+  getAssistants: () => request('/assistants'),
+  createAssistant: (data) => request('/assistants', { method: 'POST', body: JSON.stringify(data) }),
+  updateAssistant: (id, data) => request(`/assistants/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteAssistant: (id) => request(`/assistants/${id}`, { method: 'DELETE' }),
+
   // Announcements (Announcements)
   getAnnouncements: () => request('/announcements'),
   createAnnouncement: (data) => request('/announcements', { method: 'POST', body: JSON.stringify(data) }),

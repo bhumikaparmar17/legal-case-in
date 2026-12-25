@@ -376,6 +376,14 @@ export default function TvDisplayScreen() {
   const waitingListRef = useRef([])
   const recentlyCompletedRef = useRef(new Map())
   const [overviewTotalCases, setOverviewTotalCases] = useState(0)
+  const [activeSpotlight, setActiveSpotlight] = useState(null)
+  const spotlightTimerRef = useRef(null)
+
+  useEffect(() => {
+    return () => {
+      if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current)
+    }
+  }, [])
 
   useEffect(() => { audioEnabledRef.current = audioEnabled }, [audioEnabled])
   useEffect(() => { selectedLangsRef.current = selectedLangs }, [selectedLangs])
@@ -447,6 +455,22 @@ export default function TvDisplayScreen() {
     }
 
     announcedClientIdsRef.current.add(String(calledItem.id))
+
+    // Trigger list-area-only MS Word style animated spotlight popup
+    if (spotlightTimerRef.current) clearTimeout(spotlightTimerRef.current)
+    setActiveSpotlight({
+      key: `${calledItem.id}-${Date.now()}`,
+      tokenNo: currentToken,
+      clientName: currentClientName,
+      purpose: calledItem.purpose || calledItem.address || '',
+      isEmergency,
+      nextToken: nextItem ? String(nextItem.tokenNo) : null,
+      nextClientName: nextItem ? (nextItem.clientName || nextItem.name || '') : null,
+    })
+    spotlightTimerRef.current = setTimeout(() => {
+      setActiveSpotlight(null)
+      spotlightTimerRef.current = null
+    }, 8000)
 
     voiceQueue.enqueueCall({
       clientId: calledItem.id,
@@ -1348,6 +1372,42 @@ export default function TvDisplayScreen() {
               </span>
             </div>
           </section>
+        )}
+
+        {/* Scoped List-Area-Only Animated Announcement Popup */}
+        {activeSpotlight && (
+          <div
+            key={activeSpotlight.key}
+            className={`tv-spotlight-overlay ${activeSpotlight.isEmergency ? 'emergency' : 'conference'}`}
+          >
+            <div className="tv-spotlight-card">
+              <div className="tv-spotlight-badge">
+                <span className="tv-live-dot" />
+                <span>{t.inConsultation}</span>
+              </div>
+
+              <div className="tv-spotlight-token-row">
+                <div className="tv-spotlight-token">{activeSpotlight.tokenNo}</div>
+              </div>
+
+              <div className="tv-spotlight-name">
+                {toDisplayText(activeSpotlight.clientName)}
+              </div>
+
+              {activeSpotlight.purpose && (
+                <div className="tv-spotlight-purpose">
+                  {toDisplayText(activeSpotlight.purpose)}
+                </div>
+              )}
+
+              {activeSpotlight.nextClientName && (
+                <div className="tv-spotlight-next">
+                  <span>{t.nextInLine}:</span>
+                  <strong>{activeSpotlight.nextToken} {toDisplayText(activeSpotlight.nextClientName)}</strong>
+                </div>
+              )}
+            </div>
+          </div>
         )}
       </main>
 

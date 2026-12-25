@@ -143,6 +143,8 @@ export default function Sidebar() {
       shortLabel: 'Dash',
       path: '/dashboard',
       icon: LayoutDashboard,
+      accent: '#3478F6',
+      accentBg: 'rgba(52, 120, 246, 0.22)',
       active: path === '/dashboard' || path === '/',
     },
     {
@@ -150,6 +152,8 @@ export default function Sidebar() {
       shortLabel: 'Clients',
       path: '/clients',
       icon: Scale,
+      accent: '#0D9B83',
+      accentBg: 'rgba(13, 155, 131, 0.24)',
       active: path.startsWith('/clients') || path.startsWith('/client-master') || path.startsWith('/client-info'),
     },
     {
@@ -157,6 +161,8 @@ export default function Sidebar() {
       shortLabel: 'Cases',
       path: '/cases',
       icon: Briefcase,
+      accent: '#8056C7',
+      accentBg: 'rgba(128, 86, 199, 0.24)',
       active: path.startsWith('/cases') || path.startsWith('/case-master'),
     },
     {
@@ -164,6 +170,8 @@ export default function Sidebar() {
       shortLabel: 'Hearings',
       path: '/reminders',
       icon: BellRing,
+      accent: '#E69A32',
+      accentBg: 'rgba(230, 154, 50, 0.24)',
       active: path.startsWith('/reminder') || path.startsWith('/case-next'),
     },
     {
@@ -171,6 +179,8 @@ export default function Sidebar() {
       shortLabel: 'Queue',
       path: '/waiting-list',
       icon: Users,
+      accent: '#D96778',
+      accentBg: 'rgba(217, 103, 120, 0.24)',
       active: path.startsWith('/waiting-list'),
     },
     {
@@ -178,6 +188,8 @@ export default function Sidebar() {
       shortLabel: 'Payments',
       path: '/payments',
       icon: CreditCard,
+      accent: '#0D9B83',
+      accentBg: 'rgba(13, 155, 131, 0.24)',
       active: path.startsWith('/payment') || path.startsWith('/client-billing') || path.startsWith('/client-payment'),
     },
     {
@@ -185,6 +197,8 @@ export default function Sidebar() {
       shortLabel: 'Consultancy',
       path: '/consultancy-fees',
       icon: BadgeIndianRupee,
+      accent: '#E69A32',
+      accentBg: 'rgba(230, 154, 50, 0.24)',
       active: path.startsWith('/consultancy'),
     },
     {
@@ -192,6 +206,8 @@ export default function Sidebar() {
       shortLabel: 'TV Screen',
       path: '/tv-display',
       icon: Tv,
+      accent: '#8056C7',
+      accentBg: 'rgba(128, 86, 199, 0.24)',
       active: path.startsWith('/tv-display'),
     },
   ]
@@ -216,13 +232,16 @@ export default function Sidebar() {
                 <button
                   key={item.path}
                   className={`rail-btn ${item.active ? 'active' : ''}`}
+                  style={{ '--nav-accent': item.accent, '--nav-tint': item.accentBg }}
                   onClick={() => {
                     navigate(item.path)
                     setMobileOpen(false)
                   }}
                   title={item.label}
                 >
-                  <Icon size={17} />
+                  <span className="rail-icon-badge">
+                    <Icon size={16} />
+                  </span>
                   <span className="rail-label">{item.label}</span>
                   <span className="rail-tip">{item.shortLabel}</span>
                 </button>
@@ -259,10 +278,13 @@ export default function Sidebar() {
               <button
                 type="button"
                 className={`rail-btn ${showExportMenu ? 'active' : ''}`}
+                style={{ '--nav-accent': '#3478F6', '--nav-tint': 'rgba(52, 120, 246, 0.24)' }}
                 onClick={() => setShowExportMenu((prev) => !prev)}
                 title="Export Database to Excel"
               >
-                <Download size={17} />
+                <span className="rail-icon-badge">
+                  <Download size={16} />
+                </span>
                 <span className="rail-label" style={{ flex: 1, textAlign: 'left' }}>Export Database</span>
                 {expanded && (
                   <ChevronDown

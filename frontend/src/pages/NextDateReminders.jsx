@@ -83,6 +83,17 @@ export default function NextDateReminders() {
   const [newNextDate, setNewNextDate] = useState('')
   const [newPurpose, setNewPurpose] = useState('')
 
+  // Edit Previous Hearing History Modal
+  const [editingHistoryItem, setEditingHistoryItem] = useState(null)
+  const [historyEditForm, setHistoryEditForm] = useState({
+    nextDate: '',
+    purpose: '',
+    courtName: '',
+    ppName: '',
+    notes: '',
+  })
+  const [savingHistoryEdit, setSavingHistoryEdit] = useState(false)
+
   // Delete Confirmation Modal
   const [deleteConfirmCase, setDeleteConfirmCase] = useState(null)
 
@@ -159,6 +170,8 @@ export default function NextDateReminders() {
           courtName,
           ppName,
           notes,
+          reminderId: rec.reminderId || '',
+          appearanceId: rec.appearanceId || '',
         })
       } else {
         // Merge non-empty details if duplicate date exists
@@ -171,6 +184,8 @@ export default function NextDateReminders() {
           courtName: existing.courtName || courtName,
           ppName: existing.ppName || ppName,
           notes: existing.notes || notes,
+          reminderId: existing.reminderId || rec.reminderId || '',
+          appearanceId: existing.appearanceId || rec.appearanceId || '',
         })
       }
     }
@@ -182,6 +197,7 @@ export default function NextDateReminders() {
         courtName: r.courtName,
         ppName: r.ppName,
         notes: r.notes || r.otherAc,
+        reminderId: r.id ? String(r.id) : '',
       })
     })
 
@@ -192,6 +208,7 @@ export default function NextDateReminders() {
         courtName: a.courtName,
         ppName: a.ppName,
         notes: a.notes || a.otherCaseNumber,
+        appearanceId: a.id ? String(a.id) : '',
       })
     })
 
@@ -341,6 +358,124 @@ export default function NextDateReminders() {
       }
     } catch (err) {
       showToast('error', err.message || 'Failed to update appearance date.')
+    }
+  }
+
+  const handleOpenEditHistory = (cs, h) => {
+    setEditingHistoryItem({
+      caseObj: cs,
+      originalDate: h.date,
+      reminderId: h.reminderId || '',
+      appearanceId: h.appearanceId || '',
+    })
+    setHistoryEditForm({
+      nextDate: h.date || '',
+      purpose: h.purpose || '',
+      courtName: h.courtName || cs.courtName || '',
+      ppName: h.ppName || '',
+      notes: h.notes || '',
+    })
+  }
+
+  const handleSaveEditHistory = async (e) => {
+    e.preventDefault()
+    if (!editingHistoryItem || !historyEditForm.nextDate) {
+      showToast('error', 'Please choose a valid hearing date.')
+      return
+    }
+    setSavingHistoryEdit(true)
+    try {
+      const { caseObj, originalDate, reminderId, appearanceId } = editingHistoryItem
+      const payload = {
+        nextDate: historyEditForm.nextDate,
+        for: historyEditForm.purpose.trim(),
+        courtName: historyEditForm.courtName.trim(),
+        ppName: historyEditForm.ppName.trim(),
+        notes: historyEditForm.notes.trim(),
+        otherAc: historyEditForm.notes.trim(),
+      }
+
+      const isServerReminder = reminderId && !String(reminderId).startsWith('local-')
+      let updatedReminder = null
+      if (isServerReminder) {
+        updatedReminder = await api.updateReminder(reminderId, payload)
+      } else {
+        updatedReminder = await api.createReminder({
+          caseId: caseObj.id,
+          clientName: caseObj.clientName,
+          phone: caseObj.phone,
+          caseNo: caseObj.caseNumber,
+          ...payload,
+        })
+      }
+
+      // Update local reminders state & localStorage immediately
+      setReminders((prev) => {
+        const cid = String(caseObj.id)
+        const idx = prev.findIndex(
+          (r) =>
+            (reminderId && String(r.id) === String(reminderId)) ||
+            (String(r.caseId) === cid && (r.nextDate || r.hearingDate || r.date) === originalDate)
+        )
+        const nextEntry = updatedReminder || {
+          id: reminderId || `local-edit-${cid}-${historyEditForm.nextDate}`,
+          caseId: cid,
+          nextDate: historyEditForm.nextDate,
+          hearingDate: historyEditForm.nextDate,
+          date: historyEditForm.nextDate,
+          for: payload.for,
+          stage: payload.for,
+          reasons: payload.for,
+          courtName: payload.courtName,
+          ppName: payload.ppName,
+          notes: payload.notes,
+          otherAc: payload.otherAc,
+        }
+        const nextArr =
+          idx !== -1
+            ? prev.map((item, i) => (i === idx ? { ...item, ...nextEntry } : item))
+            : [nextEntry, ...prev]
+        try {
+          localStorage.setItem('legalcase_reminders', JSON.stringify(nextArr))
+        } catch {
+          /* ignore */
+        }
+        return nextArr
+      })
+
+      // Update localStorage appearances if present
+      if (appearanceId) {
+        const nextApps = appearances.map((a) =>
+          String(a.id) === String(appearanceId)
+            ? {
+                ...a,
+                appearanceDate: historyEditForm.nextDate,
+                nextDate: historyEditForm.nextDate,
+                purpose: payload.for,
+                courtName: payload.courtName,
+                ppName: payload.ppName,
+                notes: payload.notes,
+              }
+            : a
+        )
+        setAppearances(nextApps)
+        try {
+          localStorage.setItem('legalcase_appearances', JSON.stringify(nextApps))
+        } catch {
+          /* ignore */
+        }
+      }
+
+      api.getReminders().then((data) => {
+        if (Array.isArray(data)) setReminders(data)
+      }).catch(() => {})
+
+      showToast('success', `Previous hearing history updated for ${caseObj.caseNumber || `Case #${caseObj.id}`}!`)
+      setEditingHistoryItem(null)
+    } catch (err) {
+      showToast('error', err.message || 'Failed to update hearing history.')
+    } finally {
+      setSavingHistoryEdit(false)
     }
   }
 
@@ -1068,6 +1203,7 @@ export default function NextDateReminders() {
                                         <th style={{ padding: '4px 8px' }}>STAGE / PURPOSE (FOR)</th>
                                         <th style={{ padding: '4px 8px' }}>COURT</th>
                                         <th style={{ padding: '4px 8px' }}>PP / NOTES</th>
+                                        <th className="no-print" style={{ padding: '4px 8px', width: '70px', textAlign: 'center' }}>ACTION</th>
                                       </tr>
                                     </thead>
                                     <tbody>
@@ -1078,6 +1214,29 @@ export default function NextDateReminders() {
                                           <td style={{ padding: '5px 8px', color: '#475569' }}>{h.courtName || cs.courtName || '—'}</td>
                                           <td style={{ padding: '5px 8px', color: '#64748b' }}>
                                             {[h.ppName, h.notes].filter(Boolean).join(' · ') || '—'}
+                                          </td>
+                                          <td className="no-print" style={{ padding: '5px 8px', textAlign: 'center' }}>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleOpenEditHistory(cs, h)}
+                                              style={{
+                                                display: 'inline-flex',
+                                                alignItems: 'center',
+                                                gap: '3px',
+                                                padding: '3px 8px',
+                                                fontSize: '11px',
+                                                fontWeight: '600',
+                                                borderRadius: '4px',
+                                                border: '1px solid #cbd5e1',
+                                                background: '#ffffff',
+                                                color: '#4c1d95',
+                                                cursor: 'pointer',
+                                              }}
+                                              title="Edit this previous hearing record"
+                                            >
+                                              <Edit3 size={11} />
+                                              <span>Edit</span>
+                                            </button>
                                           </td>
                                         </tr>
                                       ))}
@@ -1343,6 +1502,7 @@ export default function NextDateReminders() {
                               <th style={{ padding: '4px 8px' }}>FOR / HEARING PURPOSE</th>
                               <th style={{ padding: '4px 8px' }}>COURT</th>
                               <th style={{ padding: '4px 8px' }}>PP / NOTES</th>
+                              <th className="no-print" style={{ padding: '4px 8px', width: '70px', textAlign: 'center' }}>ACTION</th>
                             </tr>
                           </thead>
                           <tbody>
@@ -1353,6 +1513,29 @@ export default function NextDateReminders() {
                                 <td style={{ padding: '5px 8px', color: '#475569' }}>{h.courtName || actionCase.courtName || '—'}</td>
                                 <td style={{ padding: '5px 8px', color: '#64748b' }}>
                                   {[h.ppName, h.notes].filter(Boolean).join(' · ') || '—'}
+                                </td>
+                                <td className="no-print" style={{ padding: '5px 8px', textAlign: 'center' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditHistory(actionCase, h)}
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      gap: '3px',
+                                      padding: '3px 8px',
+                                      fontSize: '11px',
+                                      fontWeight: '600',
+                                      borderRadius: '4px',
+                                      border: '1px solid #cbd5e1',
+                                      background: '#ffffff',
+                                      color: '#4c1d95',
+                                      cursor: 'pointer',
+                                    }}
+                                    title="Edit this previous hearing record"
+                                  >
+                                    <Edit3 size={11} />
+                                    <span>Edit</span>
+                                  </button>
                                 </td>
                               </tr>
                             ))}
@@ -1954,6 +2137,117 @@ export default function NextDateReminders() {
                     <button type="button" className="btn-secondary" onClick={() => setRescheduleCase(null)}>Cancel</button>
                     <button type="submit" className="btn-primary" style={{ background: '#7c3aed', borderColor: '#6d28d9' }}>
                       Update Appearance Date
+                    </button>
+                  </div>
+                </form>
+              </div>
+            </div>
+          )}
+
+          {/* Edit Previous Hearing History Modal */}
+          {editingHistoryItem && (
+            <div className="mgmt-modal-overlay" onClick={() => setEditingHistoryItem(null)}>
+              <div
+                className="mgmt-modal-box"
+                style={{
+                  maxWidth: '480px',
+                  width: '92%',
+                  padding: '22px 24px',
+                  borderRadius: '12px',
+                  border: '1.5px solid #cbd5e1',
+                  boxShadow: '0 20px 40px rgba(15, 23, 42, 0.22)',
+                  background: '#ffffff',
+                }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="mgmt-modal-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px', marginBottom: '16px' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <h3 style={{ margin: 0, fontSize: '16px', fontWeight: '700', color: '#0f172a' }}>
+                      Edit Previous Hearing History
+                    </h3>
+                    <small style={{ color: '#64748b', fontSize: '12px', display: 'block', marginTop: '2px' }}>
+                      {editingHistoryItem.caseObj.clientName} · {editingHistoryItem.caseObj.caseNumber || `Case #${editingHistoryItem.caseObj.id}`}
+                    </small>
+                  </div>
+                  <button
+                    type="button"
+                    className="clear-search-btn"
+                    onClick={() => setEditingHistoryItem(null)}
+                    style={{ width: '30px', height: '30px', borderRadius: '6px', border: '1px solid #e2e8f0', background: '#f8fafc', cursor: 'pointer', display: 'grid', placeItems: 'center', flexShrink: 0 }}
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <form onSubmit={handleSaveEditHistory}>
+                  <div className="form-field" style={{ marginBottom: '12px' }}>
+                    <label className="field-lbl">Hearing Date <span className="req">*</span></label>
+                    <input
+                      type="date"
+                      className="form-input"
+                      value={historyEditForm.nextDate}
+                      onChange={(e) => setHistoryEditForm((p) => ({ ...p, nextDate: e.target.value }))}
+                      required
+                    />
+                  </div>
+
+                  <div className="form-field" style={{ marginBottom: '12px' }}>
+                    <label className="field-lbl">Stage / Purpose (For)</label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={historyEditForm.purpose}
+                      onChange={(e) => setHistoryEditForm((p) => ({ ...p, purpose: e.target.value }))}
+                      placeholder="e.g. Bail Petition / Evidence / H.G."
+                    />
+                  </div>
+
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '12px' }}>
+                    <div className="form-field">
+                      <label className="field-lbl">Court Name</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={historyEditForm.courtName}
+                        onChange={(e) => setHistoryEditForm((p) => ({ ...p, courtName: e.target.value }))}
+                        placeholder="e.g. ACJM / SDEM"
+                      />
+                    </div>
+                    <div className="form-field">
+                      <label className="field-lbl">PP Name</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={historyEditForm.ppName}
+                        onChange={(e) => setHistoryEditForm((p) => ({ ...p, ppName: e.target.value }))}
+                        placeholder="Optional"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="form-field" style={{ marginBottom: '14px' }}>
+                    <label className="field-lbl">Notes / Remarks</label>
+                    <textarea
+                      rows={3}
+                      className="form-input form-textarea"
+                      style={{ padding: '9px 12px', minHeight: '70px', fontSize: '13px' }}
+                      value={historyEditForm.notes}
+                      onChange={(e) => setHistoryEditForm((p) => ({ ...p, notes: e.target.value }))}
+                      placeholder="Optional notes..."
+                    />
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', borderTop: '1px solid #e2e8f0', paddingTop: '12px' }}>
+                    <button type="button" className="btn-secondary" onClick={() => setEditingHistoryItem(null)}>
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="btn-primary"
+                      disabled={savingHistoryEdit}
+                      style={{ background: '#7c3aed', borderColor: '#6d28d9' }}
+                    >
+                      {savingHistoryEdit ? 'Saving...' : 'Save Changes'}
                     </button>
                   </div>
                 </form>

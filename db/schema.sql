@@ -220,3 +220,20 @@ CREATE TABLE IF NOT EXISTS `advocate_settings` (
   `UpdatedAt` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`ID`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ---------------------------------------------------------------------
+-- 13. Table: assistants
+-- Stores working chamber assistants for Waiting List registration dropdown
+-- ---------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS `assistants` (
+  `ID` INT NOT NULL AUTO_INCREMENT,
+  `Name` VARCHAR(150) NOT NULL,
+  `PhoneNo` VARCHAR(50) DEFAULT '',
+  `OtherPhonesJson` TEXT DEFAULT NULL,
+  `Address` TEXT DEFAULT NULL,
+  `RoleTitle` VARCHAR(120) DEFAULT 'Assistant',
+  `JoiningDate` VARCHAR(30) DEFAULT '',
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`ID`),
+  UNIQUE KEY `uniq_assistant_name` (`Name`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

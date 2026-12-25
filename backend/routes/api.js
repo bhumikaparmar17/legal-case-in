@@ -1349,6 +1349,170 @@ router.delete('/waiting-list/:id', async (req, res) => {
 })
 
 // =====================================================================
+// 7B. CHAMBER ASSISTANTS APIS (Dropdown for Waiting List Registration)
+// =====================================================================
+let assistantsTableEnsured = false
+async function ensureAssistantsTable() {
+  if (assistantsTableEnsured) return
+  await query(`
+    CREATE TABLE IF NOT EXISTS assistants (
+      ID INT NOT NULL AUTO_INCREMENT,
+      Name VARCHAR(150) NOT NULL,
+      PhoneNo VARCHAR(50) DEFAULT '',
+      OtherPhonesJson TEXT DEFAULT NULL,
+      Address TEXT DEFAULT NULL,
+      RoleTitle VARCHAR(120) DEFAULT 'Assistant',
+      JoiningDate VARCHAR(30) DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (ID),
+      UNIQUE KEY uniq_assistant_name (Name)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `)
+  const extraCols = [
+    "ALTER TABLE assistants ADD COLUMN PhoneNo VARCHAR(50) DEFAULT ''",
+    'ALTER TABLE assistants ADD COLUMN OtherPhonesJson TEXT DEFAULT NULL',
+    'ALTER TABLE assistants ADD COLUMN Address TEXT DEFAULT NULL',
+    "ALTER TABLE assistants ADD COLUMN RoleTitle VARCHAR(120) DEFAULT 'Assistant'",
+    "ALTER TABLE assistants ADD COLUMN JoiningDate VARCHAR(30) DEFAULT ''",
+  ]
+  for (const sql of extraCols) {
+    try {
+      await query(sql)
+    } catch (err) {
+      if (!String(err.message || '').includes('Duplicate column')) {
+        console.warn('assistants column check:', err.message)
+      }
+    }
+  }
+  assistantsTableEnsured = true
+}
+
+function mapAssistantRow(r) {
+  let otherPhones = []
+  try {
+    const parsed = r.OtherPhonesJson ? JSON.parse(r.OtherPhonesJson) : []
+    if (Array.isArray(parsed)) otherPhones = parsed
+  } catch {
+    otherPhones = []
+  }
+  return {
+    id: String(r.ID),
+    name: r.Name || '',
+    phone: r.PhoneNo || '',
+    otherPhones,
+    address: r.Address || '',
+    role: r.RoleTitle || 'Assistant',
+    joiningDate: r.JoiningDate || '',
+  }
+}
+
+router.get('/assistants', async (req, res) => {
+  try {
+    await ensureAssistantsTable()
+    const rows = await query('SELECT * FROM assistants ORDER BY Name ASC')
+    res.json(rows.map(mapAssistantRow))
+  } catch (err) {
+    console.error('Error fetching assistants:', err)
+    res.status(500).json({ error: 'Failed to fetch assistants' })
+  }
+})
+
+router.post('/assistants', async (req, res) => {
+  try {
+    await ensureAssistantsTable()
+    const name = String(req.body?.name || '').trim()
+    const phone = String(req.body?.phone || '').trim()
+    const otherPhones = Array.isArray(req.body?.otherPhones)
+      ? req.body.otherPhones.map((p) => String(p || '').trim()).filter(Boolean)
+      : []
+    const address = String(req.body?.address || '').trim()
+    const role = String(req.body?.role || 'Assistant').trim() || 'Assistant'
+    const joiningDate = String(req.body?.joiningDate || '').trim()
+
+    if (!name) {
+      return res.status(400).json({ error: 'Assistant name is required' })
+    }
+    const [existing] = await query('SELECT * FROM assistants WHERE LOWER(Name) = LOWER(?) LIMIT 1', [name])
+    if (existing) {
+      await query(
+        'UPDATE assistants SET PhoneNo = ?, OtherPhonesJson = ?, Address = ?, RoleTitle = ?, JoiningDate = ? WHERE ID = ?',
+        [
+          phone || existing.PhoneNo || '',
+          JSON.stringify(otherPhones.length > 0 ? otherPhones : (existing.OtherPhonesJson ? JSON.parse(existing.OtherPhonesJson) : [])),
+          address || existing.Address || '',
+          role || existing.RoleTitle || 'Assistant',
+          joiningDate || existing.JoiningDate || '',
+          existing.ID,
+        ]
+      )
+      const [updated] = await query('SELECT * FROM assistants WHERE ID = ?', [existing.ID])
+      return res.status(200).json(mapAssistantRow(updated))
+    }
+    const result = await query(
+      'INSERT INTO assistants (Name, PhoneNo, OtherPhonesJson, Address, RoleTitle, JoiningDate) VALUES (?, ?, ?, ?, ?, ?)',
+      [name, phone, JSON.stringify(otherPhones), address, role, joiningDate]
+    )
+    const [created] = await query('SELECT * FROM assistants WHERE ID = ?', [result.insertId])
+    res.status(201).json(mapAssistantRow(created))
+  } catch (err) {
+    console.error('Error adding assistant:', err)
+    res.status(500).json({ error: 'Failed to add assistant' })
+  }
+})
+
+router.put('/assistants/:id', async (req, res) => {
+  try {
+    await ensureAssistantsTable()
+    const { id } = req.params
+    const numericId = parseInt(String(id).replace(/\D/g, ''), 10)
+    if (!numericId || Number.isNaN(numericId)) {
+      return res.status(404).json({ error: 'Assistant not found' })
+    }
+    const [existing] = await query('SELECT * FROM assistants WHERE ID = ?', [numericId])
+    if (!existing) {
+      return res.status(404).json({ error: 'Assistant not found' })
+    }
+    const name = req.body?.name !== undefined ? String(req.body.name || '').trim() : existing.Name
+    if (!name) {
+      return res.status(400).json({ error: 'Assistant name is required' })
+    }
+    const phone = req.body?.phone !== undefined ? String(req.body.phone || '').trim() : (existing.PhoneNo || '')
+    const otherPhones = Array.isArray(req.body?.otherPhones)
+      ? req.body.otherPhones.map((p) => String(p || '').trim()).filter(Boolean)
+      : (existing.OtherPhonesJson ? JSON.parse(existing.OtherPhonesJson) : [])
+    const address = req.body?.address !== undefined ? String(req.body.address || '').trim() : (existing.Address || '')
+    const role = req.body?.role !== undefined ? String(req.body.role || 'Assistant').trim() : (existing.RoleTitle || 'Assistant')
+    const joiningDate = req.body?.joiningDate !== undefined ? String(req.body.joiningDate || '').trim() : (existing.JoiningDate || '')
+
+    await query(
+      'UPDATE assistants SET Name = ?, PhoneNo = ?, OtherPhonesJson = ?, Address = ?, RoleTitle = ?, JoiningDate = ? WHERE ID = ?',
+      [name, phone, JSON.stringify(otherPhones), address, role || 'Assistant', joiningDate, numericId]
+    )
+    const [updated] = await query('SELECT * FROM assistants WHERE ID = ?', [numericId])
+    res.json(mapAssistantRow(updated))
+  } catch (err) {
+    console.error('Error updating assistant:', err)
+    res.status(500).json({ error: 'Failed to update assistant' })
+  }
+})
+
+router.delete('/assistants/:id', async (req, res) => {
+  try {
+    await ensureAssistantsTable()
+    const { id } = req.params
+    const numericId = parseInt(String(id).replace(/\D/g, ''), 10)
+    if (!numericId || Number.isNaN(numericId)) {
+      return res.status(404).json({ error: 'Assistant not found' })
+    }
+    await query('DELETE FROM assistants WHERE ID = ?', [numericId])
+    res.json({ success: true, id: String(numericId) })
+  } catch (err) {
+    console.error('Error deleting assistant:', err)
+    res.status(500).json({ error: 'Failed to delete assistant' })
+  }
+})
+
+// =====================================================================
 // 8. ANNOUNCEMENTS APIS (Digital Signage / TV Display Feature)
 // =====================================================================
 router.get('/announcements', async (req, res) => {

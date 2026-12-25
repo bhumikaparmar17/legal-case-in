@@ -111,70 +111,31 @@ export default function Dashboard() {
             <section className="group-panel group-panel-case" aria-label="Case Management & Operations">
               <div className="panel-head">
                 <div className="panel-head-left">
-                  <span className="panel-icon-wrap" style={{ background: '#eff6ff', color: '#1d4ed8', border: '1.5px solid #bfdbfe' }}>
+                  <span className="panel-icon-wrap" style={{ background: '#3478F6', color: '#ffffff', border: '1.5px solid #2563EB', boxShadow: '0 2px 8px rgba(52, 120, 246, 0.28)' }}>
                     <Briefcase size={16} strokeWidth={2.2} />
                   </span>
                   <div>
-                    <h2 style={{ fontSize: '15px', fontWeight: '800', color: '#0f172a', letterSpacing: '0.2px' }}>
+                    <h2 style={{ fontSize: '15px', fontWeight: '800', color: '#172B4D', letterSpacing: '0.2px' }}>
                       GROUP 1 – CASE MANAGEMENT &amp; OPERATIONS
                     </h2>
-                    <span className="panel-sub" style={{ color: '#475569' }}>
+                    <span className="panel-sub" style={{ color: '#334155' }}>
                       Client Master, Case Master, Hearing Calendar, Cause Lists &amp; Litigation Registry
                     </span>
                   </div>
                 </div>
-                <span className="panel-badge" style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #bfdbfe' }}>
+                <span className="panel-badge" style={{ background: '#DBEAFE', color: '#172B4D', border: '1px solid #93C5FD', fontWeight: '800' }}>
                   {CASE_OPERATIONS_MODULES.length} Modules
                 </span>
               </div>
 
               <div className="dash-group-grid">
-                {CASE_OPERATIONS_MODULES.map((m) => (
+                {CASE_OPERATIONS_MODULES.map((m, idx) => {
+                  const accents = ['mc-blue', 'mc-purple', 'mc-amber', 'mc-teal', 'mc-coral']
+                  const accentCls = accents[idx % accents.length]
+                  return (
                   <button
                     key={m.slug}
-                    className={`module-card ${m.isMaster ? 'card-master' : ''}`}
-                    onClick={() => go(m.slug)}
-                    title={m.desc}
-                  >
-                    <span className="mod-icon-wrap" style={m.isMaster ? { background: '#f1f5f9', color: '#2563eb' } : {}}>
-                      <m.icon size={16} strokeWidth={2.2} />
-                    </span>
-                    <div className="mod-body">
-                      <span className="mod-title">{m.label}</span>
-                      <span className="mod-desc">{m.desc}</span>
-                    </div>
-                    <ChevronRight size={14} className="mod-arrow" />
-                  </button>
-                ))}
-              </div>
-            </section>
-
-            {/* GROUP 2 – ACCOUNTS & FINANCIAL MANAGEMENT */}
-            <section className="group-panel group-panel-accounts" aria-label="Accounts & Financial Management">
-              <div className="panel-head">
-                <div className="panel-head-left">
-                  <span className="panel-icon-wrap" style={{ background: '#ecfdf5', color: '#047857', border: '1.5px solid #a7f3d0' }}>
-                    <Receipt size={16} strokeWidth={2.2} />
-                  </span>
-                  <div>
-                    <h2 style={{ fontSize: '15px', fontWeight: '800', color: '#0f172a', letterSpacing: '0.2px' }}>
-                      GROUP 2 – ACCOUNTS &amp; FINANCIAL MANAGEMENT
-                    </h2>
-                    <span className="panel-sub" style={{ color: '#475569' }}>
-                      Client Billing, Payment Receipts, Expenses, Consultancy Fees &amp; Outstanding Dues
-                    </span>
-                  </div>
-                </div>
-                <span className="panel-badge" style={{ background: '#ecfdf5', color: '#047857', border: '1px solid #a7f3d0' }}>
-                  {ACCOUNTS_FINANCIAL_MODULES.length} Modules
-                </span>
-              </div>
-
-              <div className="dash-group-grid">
-                {ACCOUNTS_FINANCIAL_MODULES.map((m) => (
-                  <button
-                    key={m.slug}
-                    className="module-card"
+                    className={`module-card ${accentCls} ${m.isMaster ? 'card-master' : ''}`}
                     onClick={() => go(m.slug)}
                     title={m.desc}
                   >
@@ -187,7 +148,54 @@ export default function Dashboard() {
                     </div>
                     <ChevronRight size={14} className="mod-arrow" />
                   </button>
-                ))}
+                  )
+                })}
+              </div>
+            </section>
+
+            {/* GROUP 2 – ACCOUNTS & FINANCIAL MANAGEMENT */}
+            <section className="group-panel group-panel-accounts" aria-label="Accounts & Financial Management">
+              <div className="panel-head">
+                <div className="panel-head-left">
+                  <span className="panel-icon-wrap" style={{ background: '#0D9B83', color: '#ffffff', border: '1.5px solid #0F766E', boxShadow: '0 2px 8px rgba(13, 155, 131, 0.28)' }}>
+                    <Receipt size={16} strokeWidth={2.2} />
+                  </span>
+                  <div>
+                    <h2 style={{ fontSize: '15px', fontWeight: '800', color: '#172B4D', letterSpacing: '0.2px' }}>
+                      GROUP 2 – ACCOUNTS &amp; FINANCIAL MANAGEMENT
+                    </h2>
+                    <span className="panel-sub" style={{ color: '#334155' }}>
+                      Client Billing, Payment Receipts, Expenses, Consultancy Fees &amp; Outstanding Dues
+                    </span>
+                  </div>
+                </div>
+                <span className="panel-badge" style={{ background: '#CCFBF1', color: '#0F766E', border: '1px solid #5EEAD4', fontWeight: '800' }}>
+                  {ACCOUNTS_FINANCIAL_MODULES.length} Modules
+                </span>
+              </div>
+
+              <div className="dash-group-grid">
+                {ACCOUNTS_FINANCIAL_MODULES.map((m, idx) => {
+                  const accents = ['mc-teal', 'mc-blue', 'mc-amber', 'mc-coral', 'mc-purple']
+                  const accentCls = accents[idx % accents.length]
+                  return (
+                  <button
+                    key={m.slug}
+                    className={`module-card ${accentCls}`}
+                    onClick={() => go(m.slug)}
+                    title={m.desc}
+                  >
+                    <span className="mod-icon-wrap">
+                      <m.icon size={16} strokeWidth={2.2} />
+                    </span>
+                    <div className="mod-body">
+                      <span className="mod-title">{m.label}</span>
+                      <span className="mod-desc">{m.desc}</span>
+                    </div>
+                    <ChevronRight size={14} className="mod-arrow" />
+                  </button>
+                  )
+                })}
               </div>
             </section>
           </div>
