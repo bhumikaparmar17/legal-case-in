@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   Scale, Plus, Save, RefreshCw, Printer, Download, Trash2, Edit3,
   Search, ArrowLeft, ChevronRight, CheckCircle2, AlertCircle,
@@ -17,6 +17,9 @@ import './management.css'
 
 export default function ExtraBriefAdvocate() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const backTarget = location.state?.returnTo || '/dashboard'
+  const backLabel = location.state?.returnLabel || 'Dashboard'
   const [briefs, setBriefs] = useState(() => getExtraBriefs())
   const [clients, setClients] = useState(() => getClients())
   const [search, setSearch] = useState('')
@@ -159,9 +162,9 @@ export default function ExtraBriefAdvocate() {
 
         <main className="dash mgmt-page">
           <div className="crumbs">
-            <button className="crumbs-link" onClick={() => navigate('/dashboard')}>
+            <button className="crumbs-link" onClick={() => navigate(backTarget)}>
               <ArrowLeft size={13} />
-              <span>Dashboard</span>
+              <span>{backLabel}</span>
             </button>
             <ChevronRight size={12} className="crumbs-sep" />
             <span className="crumbs-muted">Operations</span>
@@ -210,9 +213,9 @@ export default function ExtraBriefAdvocate() {
                 <Printer size={14} />
                 <span>Print</span>
               </button>
-              <button className="btn-secondary" onClick={() => navigate('/dashboard')}>
+              <button className="btn-secondary" onClick={() => navigate(backTarget)}>
                 <ArrowLeft size={14} />
-                <span>Dashboard</span>
+                <span>{backLabel}</span>
               </button>
             </div>
           </div>

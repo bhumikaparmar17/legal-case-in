@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useDeferredValue } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   BellRing, Calendar, Phone, Plus, Trash2, Edit3, Save, Printer,
   Download, ArrowLeft, ChevronRight, Search, CheckCircle2, AlertCircle,
@@ -17,6 +17,9 @@ import './management.css'
 
 export default function DateWiseReminders() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const backTarget = location.state?.returnTo || '/dashboard'
+  const backLabel = location.state?.returnLabel || 'Dashboard'
   const [reminders, setReminders] = useState(() => getReminders())
   const [clients, setClients] = useState(() => getClients())
   const [cases, setCases] = useState(() => getCases())
@@ -274,9 +277,9 @@ export default function DateWiseReminders() {
 
         <main className="dash mgmt-page">
           <div className="crumbs">
-            <button className="crumbs-link" onClick={() => navigate('/dashboard')}>
+            <button className="crumbs-link" onClick={() => navigate(backTarget)}>
               <ArrowLeft size={13} />
-              <span>Dashboard</span>
+              <span>{backLabel}</span>
             </button>
             <ChevronRight size={12} className="crumbs-sep" />
             <span className="crumbs-muted">Reports</span>
@@ -325,9 +328,9 @@ export default function DateWiseReminders() {
                 <Printer size={14} />
                 <span>Print</span>
               </button>
-              <button className="btn-secondary" onClick={() => navigate('/dashboard')}>
+              <button className="btn-secondary" onClick={() => navigate(backTarget)}>
                 <ArrowLeft size={14} />
-                <span>Dashboard</span>
+                <span>{backLabel}</span>
               </button>
             </div>
           </div>

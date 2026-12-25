@@ -2,11 +2,14 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   FileSpreadsheet, Calendar, Search, Printer, Download, ArrowLeft,
-  ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Scale
+  ChevronRight, AlertCircle, LayoutGrid, List, RotateCcw, Scale,
+  BellRing, FileText
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
-import { getCases, getAppearances, getClients, onStorageUpdate } from '../services/storageService.js'
+import {
+  getCases, getAppearances, getClients, getReminders, getExtraBriefs, onStorageUpdate
+} from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
 
@@ -15,6 +18,8 @@ export default function DateWiseCaseSearch() {
   const [cases, setCases] = useState(() => getCases())
   const [appearances, setAppearances] = useState(() => getAppearances())
   const [clients, setClients] = useState(() => getClients())
+  const [reminders, setReminders] = useState(() => getReminders())
+  const [extraBriefs, setExtraBriefs] = useState(() => getExtraBriefs())
 
   // Single Date selector state (defaults to earliest appearance or today)
   const [selectedDate, setSelectedDate] = useState(() => {
@@ -27,7 +32,7 @@ export default function DateWiseCaseSearch() {
   })
 
   const [search, setSearch] = useState('')
-  const [viewMode, setViewMode] = useState('table') // 'table' | 'pdf'
+  const [viewMode, setViewMode] = useState('pdf') // 'table' | 'pdf'
   const [pdfPage, setPdfPage] = useState(1)
   const PDF_PAGE_SIZE = 7
 
@@ -35,11 +40,19 @@ export default function DateWiseCaseSearch() {
     api.getCases().then((data) => {
       if (Array.isArray(data)) setCases(data)
     }).catch(() => {})
+    api.getReminders().then((data) => {
+      if (Array.isArray(data)) setReminders(data)
+    }).catch(() => {})
+    api.getExtraBriefs().then((data) => {
+      if (Array.isArray(data)) setExtraBriefs(data)
+    }).catch(() => {})
 
     return onStorageUpdate(() => {
       setCases(getCases())
       setAppearances(getAppearances())
       setClients(getClients())
+      setReminders(getReminders())
+      setExtraBriefs(getExtraBriefs())
     })
   }, [])
 
@@ -148,6 +161,21 @@ export default function DateWiseCaseSearch() {
 
   const totalPdfPages = Math.max(1, Math.ceil(filteredRecords.length / PDF_PAGE_SIZE))
   const safePdfPage = Math.min(pdfPage, totalPdfPages)
+
+  // Filtered Date Reminders & Extra Briefs for the selectedDate (for combined printout appendix)
+  const dateRemindersForSelectedDate = useMemo(() => {
+    return reminders.filter((r) => {
+      const rDate = r.date || r.nextDate || r.hearingDate || ''
+      return !selectedDate || rDate === selectedDate
+    })
+  }, [reminders, selectedDate])
+
+  const extraBriefsForSelectedDate = useMemo(() => {
+    return extraBriefs.filter((b) => {
+      const bDate = b.date || ''
+      return !selectedDate || bDate === selectedDate
+    })
+  }, [extraBriefs, selectedDate])
   const paginatedPdfRecords = useMemo(() => {
     const start = (safePdfPage - 1) * PDF_PAGE_SIZE
     return filteredRecords.slice(start, start + PDF_PAGE_SIZE)
@@ -268,6 +296,26 @@ export default function DateWiseCaseSearch() {
                   <LayoutGrid size={14} /> PDF Card Layout
                 </button>
               </div>
+              <button
+                type="button"
+                className="btn-secondary no-print"
+                onClick={() => navigate('/date-wise-reminders', { state: { returnTo: '/module/date-wise-case-search', returnLabel: 'Date-Wise Case Search' } })}
+                title="Open Date-Wise Reminders"
+                style={{ borderColor: '#f59e0b', color: '#92400e', background: '#fffbeb' }}
+              >
+                <BellRing size={14} />
+                <span>Date Reminder</span>
+              </button>
+              <button
+                type="button"
+                className="btn-secondary no-print"
+                onClick={() => navigate('/extra-brief', { state: { returnTo: '/module/date-wise-case-search', returnLabel: 'Date-Wise Case Search' } })}
+                title="Open Extra Brief (Evidence)"
+                style={{ borderColor: '#8b5cf6', color: '#5b21b6', background: '#f5f3ff' }}
+              >
+                <FileText size={14} />
+                <span>Extra Brief</span>
+              </button>
               <button className="btn-secondary" onClick={handleExportCSV}>
                 <Download size={14} />
                 <span>Export CSV</span>
@@ -300,17 +348,15 @@ export default function DateWiseCaseSearch() {
                 box-shadow: none !important;
                 padding: 2px 4px !important;
               }
-              .pdf-sheet-panel > div {
-                break-inside: avoid;
-                page-break-inside: avoid;
-              }
               .pdf-sheet-panel .pdf-col-header {
                 font-size: 11.5px !important;
               }
               .pdf-sheet-panel .pdf-entry-row {
+                break-inside: avoid;
+                page-break-inside: avoid;
                 font-size: 12px !important;
-                line-height: 1.38 !important;
-                padding-top: 7px !important;
+                line-height: 1.28 !important;
+                padding-top: 4px !important;
               }
               .pdf-sheet-panel .pdf-client-name {
                 font-size: 15px !important;
@@ -321,6 +367,21 @@ export default function DateWiseCaseSearch() {
               .table-scroll-container {
                 overflow: visible !important;
                 max-height: none !important;
+              }
+              .print-combined-appendix {
+                border: none !important;
+                box-shadow: none !important;
+                margin-top: 12px !important;
+                padding: 2px 4px !important;
+              }
+              .print-appendix-section {
+                break-inside: avoid;
+                page-break-inside: avoid;
+              }
+              .print-combined-appendix,
+              .print-combined-appendix * {
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
               }
             }
           `}</style>
@@ -887,6 +948,163 @@ export default function DateWiseCaseSearch() {
     </div>
   )
 }
+
+          {/* Combined Appendix Sections (Starts on New Page After List Ends — Separate List Format, No Outer Box) */}
+          <div
+            className="print-combined-appendix"
+            style={{
+              background: '#ffffff',
+              padding: '14px 18px',
+              marginTop: '18px',
+              borderRadius: '8px',
+            }}
+          >
+            {/* 1. DATE REMINDER (List Format — Selected Date Data) */}
+            <div className="print-appendix-section" style={{ marginBottom: '36px' }}>
+              <div
+                style={{
+                  textAlign: 'center',
+                  borderBottom: '2px solid #0f172a',
+                  paddingBottom: '5px',
+                  marginBottom: '8px',
+                }}
+              >
+                <div style={{ fontSize: '15px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+                  DATE REMINDER
+                </div>
+                <div style={{ fontSize: '11px', fontWeight: '700', color: '#334155', marginTop: '2px' }}>
+                  Date: {selectedDate || 'All Dates'} ({dateRemindersForSelectedDate.length} {dateRemindersForSelectedDate.length === 1 ? 'Entry' : 'Entries'})
+                </div>
+              </div>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
+                <thead>
+                  <tr style={{ background: '#f1f5f9', borderBottom: '1.5px solid #0f172a', textAlign: 'left' }}>
+                    <th style={{ padding: '5px 6px', width: '42px' }}>S.No.</th>
+                    <th style={{ padding: '5px 6px' }}>CLIENT NAME</th>
+                    <th style={{ padding: '5px 6px', width: '115px' }}>CASE NO</th>
+                    <th style={{ padding: '5px 6px', width: '120px' }}>COURT</th>
+                    <th style={{ padding: '5px 6px' }}>PURPOSE / NOTES</th>
+                    <th style={{ padding: '5px 6px', width: '105px' }}>PHONE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: Math.max(6, dateRemindersForSelectedDate.length) }).map((_, rIdx) => {
+                    const rem = dateRemindersForSelectedDate[rIdx]
+                    return rem ? (
+                      <tr key={rem.id || rIdx} style={{ borderBottom: '1px solid #cbd5e1' }}>
+                        <td style={{ padding: '5px 6px', fontWeight: '700' }}>{rIdx + 1}</td>
+                        <td style={{ padding: '5px 6px', fontWeight: '800', color: '#0f172a' }}>{rem.clientName || '—'}</td>
+                        <td style={{ padding: '5px 6px', fontWeight: '700' }}>{rem.caseNo || '—'}</td>
+                        <td style={{ padding: '5px 6px' }}>{rem.courtName || '—'}</td>
+                        <td style={{ padding: '5px 6px' }}>{rem.reasons || rem.for || rem.stage || rem.notes || '—'}</td>
+                        <td style={{ padding: '5px 6px', fontWeight: '600' }}>{rem.phone || '—'}</td>
+                      </tr>
+                    ) : (
+                      <tr key={`rem-blank-${rIdx}`} style={{ borderBottom: '1px solid #94a3b8', height: '24px' }}>
+                        <td style={{ padding: '5px 6px', fontWeight: '700', color: '#475569' }}>{rIdx + 1}</td>
+                        <td colSpan={5} style={{ padding: '5px 6px' }}>&nbsp;</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* 2. EXTRA BRIEF (List Format — Selected Date Data, Minimum 6 Lines with S.No.) */}
+            <div className="print-appendix-section" style={{ marginBottom: '36px' }}>
+              <div
+                style={{
+                  textAlign: 'center',
+                  borderBottom: '2px solid #0f172a',
+                  paddingBottom: '5px',
+                  marginBottom: '8px',
+                }}
+              >
+                <div style={{ fontSize: '15px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+                  EXTRA BRIEF
+                </div>
+                <div style={{ fontSize: '11px', fontWeight: '700', color: '#334155', marginTop: '2px' }}>
+                  Date: {selectedDate || 'All Dates'} ({extraBriefsForSelectedDate.length} {extraBriefsForSelectedDate.length === 1 ? 'Entry' : 'Entries'})
+                </div>
+              </div>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
+                <thead>
+                  <tr style={{ background: '#f1f5f9', borderBottom: '1.5px solid #0f172a', textAlign: 'left' }}>
+                    <th style={{ padding: '5px 6px', width: '42px' }}>S.No.</th>
+                    <th style={{ padding: '5px 6px' }}>CLIENT NAME / ID</th>
+                    <th style={{ padding: '5px 6px', width: '115px' }}>CASE NO</th>
+                    <th style={{ padding: '5px 6px', width: '115px' }}>COURT</th>
+                    <th style={{ padding: '5px 6px', width: '125px' }}>ADVOCATE / L/C</th>
+                    <th style={{ padding: '5px 6px' }}>EVIDENCE / REMARKS</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Array.from({ length: Math.max(6, extraBriefsForSelectedDate.length) }).map((_, bIdx) => {
+                    const br = extraBriefsForSelectedDate[bIdx]
+                    return br ? (
+                      <tr key={br.id || bIdx} style={{ borderBottom: '1px solid #cbd5e1' }}>
+                        <td style={{ padding: '5px 6px', fontWeight: '700' }}>{bIdx + 1}</td>
+                        <td style={{ padding: '5px 6px', fontWeight: '800', color: '#0f172a' }}>
+                          {br.clientName || '—'}{br.idNumber ? ` (ID: ${br.idNumber})` : ''}
+                        </td>
+                        <td style={{ padding: '5px 6px', fontWeight: '700' }}>{br.caseNumber || '—'}</td>
+                        <td style={{ padding: '5px 6px' }}>{br.courtName || '—'}</td>
+                        <td style={{ padding: '5px 6px' }}>{br.advocateLawClerk || '—'}</td>
+                        <td style={{ padding: '5px 6px' }}>{[br.evidenceDetails, br.remarks].filter(Boolean).join(' — ') || '—'}</td>
+                      </tr>
+                    ) : (
+                      <tr key={`brief-blank-${bIdx}`} style={{ borderBottom: '1px solid #94a3b8', height: '24px' }}>
+                        <td style={{ padding: '5px 6px', fontWeight: '700', color: '#475569' }}>{bIdx + 1}</td>
+                        <td colSpan={5} style={{ padding: '5px 6px' }}>&nbsp;</td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* 3. PUT UP (Separate Clean List Format — Matching Date Reminder & Extra Brief) */}
+            <div className="print-appendix-section">
+              <div
+                style={{
+                  textAlign: 'center',
+                  borderBottom: '2px solid #0f172a',
+                  paddingBottom: '5px',
+                  marginBottom: '8px',
+                }}
+              >
+                <div style={{ fontSize: '15px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
+                  PUT UP
+                </div>
+                <div style={{ fontSize: '11px', fontWeight: '700', color: '#334155', marginTop: '2px' }}>
+                  New Bail Petition &nbsp;|&nbsp; New Filing &nbsp;|&nbsp; Compromise
+                </div>
+              </div>
+
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11.5px' }}>
+                <thead>
+                  <tr style={{ background: '#f1f5f9', borderBottom: '1.5px solid #0f172a', textAlign: 'left' }}>
+                    <th style={{ padding: '5px 6px', width: '42px' }}>S.No.</th>
+                    <th style={{ padding: '5px 6px', width: '110px' }}>CASE NO</th>
+                    <th style={{ padding: '5px 6px' }}>CLIENT NAME</th>
+                    <th style={{ padding: '5px 6px', width: '130px' }}>COURT NAME</th>
+                    <th style={{ padding: '5px 6px', width: '90px' }}>L/C</th>
+                    <th style={{ padding: '5px 6px', width: '110px' }}>MOB. NO.</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {[0, 1, 2, 3, 4, 5].map((lineIdx) => (
+                    <tr key={`putup-line-${lineIdx}`} style={{ borderBottom: '1px solid #94a3b8', height: '24px' }}>
+                      <td style={{ padding: '5px 6px', fontWeight: '700', color: '#475569' }}>{lineIdx + 1}</td>
+                      <td colSpan={5} style={{ padding: '5px 6px' }}>&nbsp;</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
         </main >
       </>
   )

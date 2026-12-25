@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
-  ChartPie, ArrowLeft, ChevronRight, Printer, Download,
+  ChartPie, ArrowLeft, ChevronRight, ChevronLeft, Calendar, Printer, Download,
   RotateCcw, Search, AlertCircle, TrendingUp, TrendingDown, IndianRupee
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
@@ -25,6 +25,28 @@ export default function IncomeExpenseReport() {
   const [appliedTo, setAppliedTo] = useState('2026-11-20')
   const [dateError, setDateError] = useState('')
   const [showPreviousBalance, setShowPreviousBalance] = useState(true)
+
+  // Unified Single-Date & Range Calendar Popover State
+  const [showCalendar, setShowCalendar] = useState(false)
+  const [calendarMode, setCalendarMode] = useState('range') // 'single' | 'range'
+  const [rangePickStep, setRangePickStep] = useState(0) // 0: start, 1: end
+  const [calMonth, setCalMonth] = useState(() => {
+    const d = new Date('2026-11-15T00:00:00')
+    return { year: d.getFullYear(), month: d.getMonth() }
+  })
+  const calWrapRef = useRef(null)
+
+  useEffect(() => {
+    if (!showCalendar) return
+    const onOutside = (e) => {
+      if (calWrapRef.current && !calWrapRef.current.contains(e.target)) {
+        setShowCalendar(false)
+        setRangePickStep(0)
+      }
+    }
+    document.addEventListener('mousedown', onOutside)
+    return () => document.removeEventListener('mousedown', onOutside)
+  }, [showCalendar])
 
   useEffect(() => {
     Promise.all([
@@ -61,7 +83,7 @@ export default function IncomeExpenseReport() {
         id: `pay-${p.id}`,
         date: p.paymentDate || p.date || '',
         clientName: displayName.toUpperCase(),
-        amount: Number(p.amount || p.paidAmount || 0),
+        amount: Number(p.amount || p.paidAmount || 0) || 0,
         source: 'Litigation Payment',
       })
     })
@@ -73,7 +95,7 @@ export default function IncomeExpenseReport() {
         id: `con-${c.id}`,
         date: c.date || c.consultationDate || '',
         clientName: displayName.toUpperCase(),
-        amount: Number(c.amount || 0),
+        amount: Number(c.amount || 0) || 0,
         source: 'Chamber Consultancy',
       })
     })
@@ -87,12 +109,17 @@ export default function IncomeExpenseReport() {
       id: `exp-${e.id}`,
       date: e.expenseDate || e.date || '',
       paidTo: (e.paidTo || e.headName || e.head || e.category || 'EXPENSE').toUpperCase(),
-      amount: Number(e.amount || 0),
+      amount: Number(e.amount || 0) || 0,
       remarks: e.remarks || e.details || '',
     })).sort((a, b) => (b.date || '').localeCompare(a.date || ''))
   }, [expenses])
 
-  const normalizeDateStr = (raw) => String(raw || '').trim().split(' ')[0].split('T')[0]
+  const normalizeDateStr = (raw) => {
+    const s = String(raw || '').trim().split(' ')[0].split('T')[0]
+    const dmy = s.match(/^(\d{2})[-/](\d{2})[-/](\d{4})$/)
+    if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`
+    return s
+  }
 
   // Apply Date Range Filter
   const filteredIncome = useMemo(() => {
@@ -153,7 +180,78 @@ export default function IncomeExpenseReport() {
     setAppliedFrom('')
     setAppliedTo('')
     setDateError('')
+    setRangePickStep(0)
+    setShowCalendar(false)
   }
+
+  const formatShortDate = (iso) => {
+    if (!iso) return ''
+    const parts = String(iso).split('-')
+    if (parts.length !== 3) return iso
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+    const mIdx = Number(parts[1]) - 1
+    return `${parts[2]} ${months[mIdx] || parts[1]} ${parts[0]}`
+  }
+
+  const handleSelectToday = () => {
+    const todayIso = new Date().toISOString().split('T')[0]
+    const now = new Date()
+    setCalendarMode('single')
+    setFromDate(todayIso)
+    setToDate(todayIso)
+    setAppliedFrom(todayIso)
+    setAppliedTo(todayIso)
+    setDateError('')
+    setRangePickStep(0)
+    setCalMonth({ year: now.getFullYear(), month: now.getMonth() })
+    setShowCalendar(false)
+  }
+
+  const handleCalendarDayClick = (iso) => {
+    setDateError('')
+    if (calendarMode === 'single') {
+      setFromDate(iso)
+      setToDate(iso)
+      setAppliedFrom(iso)
+      setAppliedTo(iso)
+      setRangePickStep(0)
+      setShowCalendar(false)
+      return
+    }
+    // Range (Bunch) mode
+    if (rangePickStep === 0) {
+      setFromDate(iso)
+      setToDate(iso)
+      setRangePickStep(1)
+    } else {
+      const start = iso < fromDate ? iso : fromDate
+      const end = iso < fromDate ? fromDate : iso
+      setFromDate(start)
+      setToDate(end)
+      setAppliedFrom(start)
+      setAppliedTo(end)
+      setRangePickStep(0)
+      setShowCalendar(false)
+    }
+  }
+
+  const calMonthLabel = useMemo(() => {
+    const d = new Date(calMonth.year, calMonth.month, 1)
+    return d.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  }, [calMonth])
+
+  const calDays = useMemo(() => {
+    const firstDay = new Date(calMonth.year, calMonth.month, 1).getDay()
+    const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate()
+    const cells = []
+    for (let i = 0; i < firstDay; i++) cells.push(null)
+    for (let day = 1; day <= daysInMonth; day++) {
+      const mm = String(calMonth.month + 1).padStart(2, '0')
+      const dd = String(day).padStart(2, '0')
+      cells.push({ day, iso: `${calMonth.year}-${mm}-${dd}` })
+    }
+    return cells
+  }, [calMonth])
 
   const handlePrint = () => {
     window.print()
@@ -293,7 +391,7 @@ export default function IncomeExpenseReport() {
           </div>
 
           {/* ========================================================================= */}
-          {/* TOP DATE FILTER BAR (MATCHES REFERENCE SCREENSHOT EXACTLY)                 */}
+          {/* UNIFIED SINGLE-DATE & RANGE CALENDAR FILTER BAR                            */}
           {/* ========================================================================= */}
           <div
             className="panel no-print"
@@ -305,93 +403,244 @@ export default function IncomeExpenseReport() {
               marginBottom: '16px',
             }}
           >
-            <form onSubmit={handleApplyFilter} style={{ display: 'flex', flexWrap: 'wrap', gap: '14px', alignItems: 'center' }}>
-              {/* From Date: [date] */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <label style={{ fontSize: '13px', fontStyle: 'italic', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap' }}>
-                  From Date:
-                </label>
-                <input
-                  type="date"
-                  value={fromDate}
-                  onChange={(e) => {
-                    setFromDate(e.target.value)
-                    if (dateError) setDateError('')
-                  }}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center' }}>
+              <label style={{ fontSize: '13px', fontStyle: 'italic', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap' }}>
+                Select Date / Range:
+              </label>
+
+              {/* Single Unified Calendar Trigger + Popover */}
+              <div ref={calWrapRef} style={{ position: 'relative' }}>
+                <button
+                  type="button"
+                  onClick={() => setShowCalendar((prev) => !prev)}
                   style={{
-                    padding: '5px 10px',
-                    border: '1.5px solid #0f172a',
-                    borderRadius: '4px',
-                    fontSize: '13px',
-                    fontWeight: '600',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '9px',
+                    padding: '6px 14px',
                     background: '#ffffff',
-                    color: '#0f172a'
+                    border: '1.5px solid #0f172a',
+                    borderRadius: '5px',
+                    fontSize: '13px',
+                    fontWeight: '700',
+                    color: '#0f172a',
+                    cursor: 'pointer',
+                    minWidth: '220px',
+                    justifyContent: 'space-between',
+                    boxShadow: showCalendar ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : 'none',
                   }}
-                />
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '8px' }}>
+                    <Calendar size={15} color="#2563eb" />
+                    {fromDate && toDate
+                      ? fromDate === toDate
+                        ? formatShortDate(fromDate)
+                        : `${formatShortDate(fromDate)}  —  ${formatShortDate(toDate)}`
+                      : fromDate
+                        ? `From ${formatShortDate(fromDate)}`
+                        : toDate
+                          ? `Until ${formatShortDate(toDate)}`
+                          : 'All Dates'}
+                  </span>
+                  <span style={{ fontSize: '10.5px', fontWeight: '700', color: '#2563eb', background: '#eff6ff', padding: '1px 6px', borderRadius: '4px' }}>
+                    {fromDate && fromDate === toDate ? 'Single' : (fromDate || toDate) ? 'Range' : 'All'}
+                  </span>
+                </button>
+
+                {showCalendar && (
+                  <div
+                    style={{
+                      position: 'absolute',
+                      top: 'calc(100% + 6px)',
+                      left: 0,
+                      zIndex: 1200,
+                      width: '300px',
+                      background: '#ffffff',
+                      border: '1.5px solid #0f172a',
+                      borderRadius: '8px',
+                      padding: '12px',
+                      boxShadow: '0 14px 32px rgba(15, 23, 42, 0.22)',
+                    }}
+                  >
+                    {/* Mode Switcher: Single Date vs Date Range */}
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', background: '#f1f5f9', padding: '3px', borderRadius: '6px', marginBottom: '10px' }}>
+                      <button
+                        type="button"
+                        onClick={() => { setCalendarMode('single'); setRangePickStep(0) }}
+                        style={{
+                          padding: '5px 8px',
+                          borderRadius: '4px',
+                          border: 'none',
+                          fontSize: '11.5px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          background: calendarMode === 'single' ? '#0f172a' : 'transparent',
+                          color: calendarMode === 'single' ? '#ffffff' : '#475569',
+                        }}
+                      >
+                        Single Date
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setCalendarMode('range'); setRangePickStep(0) }}
+                        style={{
+                          padding: '5px 8px',
+                          borderRadius: '4px',
+                          border: 'none',
+                          fontSize: '11.5px',
+                          fontWeight: '700',
+                          cursor: 'pointer',
+                          background: calendarMode === 'range' ? '#0f172a' : 'transparent',
+                          color: calendarMode === 'range' ? '#ffffff' : '#475569',
+                        }}
+                      >
+                        Date Range
+                      </button>
+                    </div>
+
+                    <div style={{ fontSize: '11px', color: '#475569', fontWeight: '600', textAlign: 'center', marginBottom: '8px' }}>
+                      {calendarMode === 'single'
+                        ? 'Click any date to view that day'
+                        : rangePickStep === 0
+                          ? 'Click start date of range'
+                          : `Start: ${formatShortDate(fromDate)} — now click end date`}
+                    </div>
+
+                    {/* Month Header */}
+                    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+                      <button
+                        type="button"
+                        onClick={() => setCalMonth((m) => m.month === 0 ? { year: m.year - 1, month: 11 } : { year: m.year, month: m.month - 1 })}
+                        style={{ border: '1px solid #cbd5e1', background: '#f8fafc', borderRadius: '4px', padding: '4px 6px', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+                      >
+                        <ChevronLeft size={14} />
+                      </button>
+                      <span style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a' }}>{calMonthLabel}</span>
+                      <button
+                        type="button"
+                        onClick={() => setCalMonth((m) => m.month === 11 ? { year: m.year + 1, month: 0 } : { year: m.year, month: m.month + 1 })}
+                        style={{ border: '1px solid #cbd5e1', background: '#f8fafc', borderRadius: '4px', padding: '4px 6px', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
+                      >
+                        <ChevronRight size={14} />
+                      </button>
+                    </div>
+
+                    {/* Weekday Headers */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', textAlign: 'center', marginBottom: '4px' }}>
+                      {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map((wd) => (
+                        <span key={wd} style={{ fontSize: '10.5px', fontWeight: '800', color: '#64748b', padding: '2px 0' }}>{wd}</span>
+                      ))}
+                    </div>
+
+                    {/* Days Grid */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px' }}>
+                      {calDays.map((cell, cIdx) => {
+                        if (!cell) return <div key={`empty-${cIdx}`} />
+                        const isStart = fromDate && cell.iso === fromDate
+                        const isEnd = toDate && cell.iso === toDate
+                        const isSelected = isStart || isEnd
+                        const inRange = fromDate && toDate && cell.iso > fromDate && cell.iso < toDate
+                        return (
+                          <button
+                            key={cell.iso}
+                            type="button"
+                            onClick={() => handleCalendarDayClick(cell.iso)}
+                            style={{
+                              height: '30px',
+                              border: 'none',
+                              borderRadius: isSelected ? '6px' : inRange ? '2px' : '5px',
+                              fontSize: '12px',
+                              fontWeight: isSelected ? '800' : '600',
+                              cursor: 'pointer',
+                              background: isSelected ? '#2563eb' : inRange ? '#dbeafe' : 'transparent',
+                              color: isSelected ? '#ffffff' : inRange ? '#1e40af' : '#0f172a',
+                            }}
+                          >
+                            {cell.day}
+                          </button>
+                        )
+                      })}
+                    </div>
+
+                    {/* Footer Actions inside Popover */}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '10px', paddingTop: '8px', borderTop: '1px solid #e2e8f0', gap: '6px' }}>
+                      <button
+                        type="button"
+                        onClick={handleSelectToday}
+                        style={{ padding: '4px 10px', borderRadius: '4px', border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '11.5px', fontWeight: '700', color: '#0f172a', cursor: 'pointer' }}
+                      >
+                        Today
+                      </button>
+                      {calendarMode === 'range' && rangePickStep === 1 && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setAppliedFrom(fromDate)
+                            setAppliedTo(fromDate)
+                            setRangePickStep(0)
+                            setShowCalendar(false)
+                          }}
+                          style={{ padding: '4px 10px', borderRadius: '4px', border: 'none', background: '#2563eb', fontSize: '11.5px', fontWeight: '700', color: '#ffffff', cursor: 'pointer' }}
+                        >
+                          Apply Single Date
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleClear}
+                        style={{ padding: '4px 10px', borderRadius: '4px', border: '1px solid #cbd5e1', background: '#ffffff', fontSize: '11.5px', fontWeight: '600', color: '#475569', cursor: 'pointer' }}
+                      >
+                        All Dates
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              {/* From To: [date] */}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <label style={{ fontSize: '13px', fontStyle: 'italic', fontWeight: '700', color: '#0f172a', whiteSpace: 'nowrap' }}>
-                  From To:
-                </label>
-                <input
-                  type="date"
-                  value={toDate}
-                  onChange={(e) => {
-                    setToDate(e.target.value)
-                    if (dateError) setDateError('')
-                  }}
-                  style={{
-                    padding: '5px 10px',
-                    border: '1.5px solid #0f172a',
-                    borderRadius: '4px',
-                    fontSize: '13px',
-                    fontWeight: '600',
-                    background: '#ffffff',
-                    color: '#0f172a'
-                  }}
-                />
-              </div>
-
-              {/* [Search] Button */}
+              {/* Quick Today Button */}
               <button
-                type="submit"
+                type="button"
+                onClick={handleSelectToday}
                 style={{
-                  padding: '5px 16px',
+                  padding: '6px 12px',
                   background: '#ffffff',
                   border: '1.5px solid #0f172a',
                   borderRadius: '4px',
                   fontWeight: '700',
                   fontSize: '12px',
                   cursor: 'pointer',
-                  boxShadow: '1px 1px 0px #0f172a'
+                  boxShadow: '1px 1px 0px #0f172a',
                 }}
               >
-                Search
+                Today
               </button>
 
-              {/* [Clear] Button */}
+              {/* Show All Button */}
               <button
                 type="button"
                 onClick={handleClear}
                 style={{
-                  padding: '5px 12px',
+                  padding: '6px 12px',
                   background: '#f1f5f9',
                   border: '1px solid #cbd5e1',
                   borderRadius: '4px',
                   fontSize: '12px',
+                  fontWeight: '600',
                   color: '#475569',
-                  cursor: 'pointer'
+                  cursor: 'pointer',
                 }}
               >
                 Show All
               </button>
 
               <div style={{ marginLeft: 'auto', fontSize: '12px', color: '#64748b' }}>
-                Active Range: <b>{appliedFrom || 'All'}</b> to <b>{appliedTo || 'All'}</b>
+                {appliedFrom && appliedFrom === appliedTo ? (
+                  <>Active Date: <b>{appliedFrom}</b></>
+                ) : (
+                  <>Active Range: <b>{appliedFrom || 'All'}</b> to <b>{appliedTo || 'All'}</b></>
+                )}
               </div>
-            </form>
+            </div>
 
             {dateError && (
               <div style={{ marginTop: '8px', color: '#dc2626', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -406,7 +655,7 @@ export default function IncomeExpenseReport() {
           {/* ========================================================================= */}
           <PrintAdvocateHeader
             title="INCOME & EXPENSE STATEMENT"
-            meta={`Period: ${appliedFrom || 'Start'} to ${appliedTo || 'End'}`}
+            meta={appliedFrom && appliedFrom === appliedTo ? `Date: ${appliedFrom}` : `Period: ${appliedFrom || 'Start'} to ${appliedTo || 'End'}`}
           />
           <div
             style={{
