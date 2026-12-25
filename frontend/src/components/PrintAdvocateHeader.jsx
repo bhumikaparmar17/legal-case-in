@@ -15,34 +15,103 @@ export default function PrintAdvocateHeader({ title = '', meta = '' }) {
         color: '#0f172a',
       }}
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
-          <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#0f172a', color: '#ffffff', display: 'grid', placeItems: 'center', border: '2px solid #0f172a' }}>
-            <Scale size={20} color="#ffffff" />
-          </div>
-          <span style={{ fontSize: '7.5px', fontWeight: '800', letterSpacing: '0.5px' }}>ADVOCATE</span>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px' }}>
+        <div
+          style={{
+            width: '64px',
+            height: '64px',
+            borderRadius: '50%',
+            background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
+            color: '#fde68a',
+            border: '2.5px solid #b45309',
+            boxShadow: 'inset 0 0 0 2px #fde68a, 0 2px 6px rgba(15, 23, 42, 0.25)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            WebkitPrintColorAdjust: 'exact',
+            printColorAdjust: 'exact',
+          }}
+        >
+          <Scale size={22} strokeWidth={2.2} color="#fde68a" />
+          <span style={{ fontSize: '7px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px', color: '#fde68a' }}>ADVOCATE</span>
         </div>
 
         <div style={{ flex: 1, textAlign: 'center' }}>
-          <div style={{ fontSize: '20px', fontWeight: '900', letterSpacing: '1px', textDecoration: 'underline', textUnderlineOffset: '3px', color: '#0f172a' }}>
+          <div
+            style={{
+              display: 'inline-block',
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '30px',
+              fontWeight: '900',
+              letterSpacing: '2px',
+              lineHeight: 1.2,
+              paddingBottom: '4px',
+              borderBottom: '2.5px solid #b45309',
+              color: '#0f172a',
+            }}
+          >
             {name}
           </div>
-          <div style={{ fontSize: '10.5px', fontWeight: '800', marginTop: '3px', letterSpacing: '0.4px', color: '#0f172a' }}>
+          <div
+            style={{
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '12.5px',
+              fontWeight: '800',
+              marginTop: '6px',
+              letterSpacing: '0.8px',
+              color: '#1e293b',
+            }}
+          >
             ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION
           </div>
-          <div style={{ fontSize: '9.5px', fontWeight: '700', marginTop: '1px', color: '#334155' }}>
+          <div
+            style={{
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '12px',
+              fontWeight: '800',
+              marginTop: '3px',
+              letterSpacing: '0.7px',
+              color: '#1e293b',
+            }}
+          >
             CONTAI :: PURBA MEDINIPUR
           </div>
-          <div style={{ fontSize: '10.5px', fontWeight: '800', marginTop: '2px', color: '#0f172a' }}>
+          <div
+            style={{
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '12.5px',
+              fontWeight: '800',
+              marginTop: '4px',
+              letterSpacing: '0.6px',
+              color: '#0f172a',
+            }}
+          >
             PHONE NO: {phone}
           </div>
         </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', flexShrink: 0 }}>
-          <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#0f172a', color: '#ffffff', display: 'grid', placeItems: 'center', border: '2px solid #0f172a' }}>
-            <Scale size={20} color="#ffffff" />
-          </div>
-          <span style={{ fontSize: '7.5px', fontWeight: '800', letterSpacing: '0.5px' }}>ADVOCATE</span>
+        <div
+          style={{
+            width: '64px',
+            height: '64px',
+            borderRadius: '50%',
+            background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
+            color: '#fde68a',
+            border: '2.5px solid #b45309',
+            boxShadow: 'inset 0 0 0 2px #fde68a, 0 2px 6px rgba(15, 23, 42, 0.25)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            flexShrink: 0,
+            WebkitPrintColorAdjust: 'exact',
+            printColorAdjust: 'exact',
+          }}
+        >
+          <Scale size={22} strokeWidth={2.2} color="#fde68a" />
+          <span style={{ fontSize: '7px', fontWeight: '800', letterSpacing: '0.6px', marginTop: '2px', color: '#fde68a' }}>ADVOCATE</span>
         </div>
       </div>
 

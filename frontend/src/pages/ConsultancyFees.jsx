@@ -1054,54 +1054,90 @@ export default function ConsultancyFees() {
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '14px', paddingBottom: '10px' }}>
                   <div
                     style={{
-                      width: '54px',
-                      height: '54px',
+                      width: '60px',
+                      height: '60px',
                       borderRadius: '50%',
-                      backgroundColor: '#000000',
-                      color: '#ffffff',
-                      border: '2px solid #000000',
-                      boxShadow: 'inset 0 0 0 2px #ffffff',
+                      background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
+                      color: '#fde68a',
+                      border: '2.5px solid #b45309',
+                      boxShadow: 'inset 0 0 0 2px #fde68a, 0 2px 6px rgba(15, 23, 42, 0.25)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0,
+                      WebkitPrintColorAdjust: 'exact',
+                      printColorAdjust: 'exact',
                     }}
                   >
-                    <Scale size={19} strokeWidth={2.2} color="#ffffff" />
-                    <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+                    <Scale size={20} strokeWidth={2.2} color="#fde68a" />
+                    <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.5px', marginTop: '2px', color: '#fde68a' }}>ADVOCATE</span>
                   </div>
 
                   <div style={{ textAlign: 'center', flex: 1 }}>
-                    <div style={{ fontSize: '23px', fontWeight: '900', color: '#000000', letterSpacing: '1.2px', lineHeight: 1.25, textDecoration: 'underline', textUnderlineOffset: '4px' }}>
+                    <div
+                      style={{
+                        display: 'inline-block',
+                        fontFamily: "'Georgia', 'Times New Roman', serif",
+                        fontSize: '26px',
+                        fontWeight: '900',
+                        color: '#0f172a',
+                        letterSpacing: '1.6px',
+                        lineHeight: 1.2,
+                        paddingBottom: '3px',
+                        borderBottom: '2.5px solid #b45309',
+                      }}
+                    >
                       {OFFICE.name}
                     </div>
-                    <div style={{ fontSize: '11px', fontWeight: '800', color: '#000000', marginTop: '6px', letterSpacing: '0.35px', lineHeight: 1.35 }}>
+                    <div
+                      style={{
+                        fontFamily: "'Georgia', 'Times New Roman', serif",
+                        fontSize: '11.5px',
+                        fontWeight: '800',
+                        color: '#1e293b',
+                        marginTop: '6px',
+                        letterSpacing: '0.6px',
+                        lineHeight: 1.35,
+                      }}
+                    >
                       ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION · CONTAI :: PURBA MEDINIPUR
                     </div>
-                    <div style={{ fontSize: '11.5px', fontWeight: '700', color: '#000000', marginTop: '4px', letterSpacing: '0.35px', lineHeight: 1.3 }}>
+                    <div
+                      style={{
+                        fontFamily: "'Georgia', 'Times New Roman', serif",
+                        fontSize: '12px',
+                        fontWeight: '800',
+                        color: '#0f172a',
+                        marginTop: '4px',
+                        letterSpacing: '0.5px',
+                        lineHeight: 1.3,
+                      }}
+                    >
                       PHONE NO: {OFFICE.phone}
                     </div>
                   </div>
 
                   <div
                     style={{
-                      width: '54px',
-                      height: '54px',
+                      width: '60px',
+                      height: '60px',
                       borderRadius: '50%',
-                      backgroundColor: '#000000',
-                      color: '#ffffff',
-                      border: '2px solid #000000',
-                      boxShadow: 'inset 0 0 0 2px #ffffff',
+                      background: 'linear-gradient(145deg, #0f172a 0%, #1e293b 100%)',
+                      color: '#fde68a',
+                      border: '2.5px solid #b45309',
+                      boxShadow: 'inset 0 0 0 2px #fde68a, 0 2px 6px rgba(15, 23, 42, 0.25)',
                       display: 'flex',
                       flexDirection: 'column',
                       alignItems: 'center',
                       justifyContent: 'center',
                       flexShrink: 0,
+                      WebkitPrintColorAdjust: 'exact',
+                      printColorAdjust: 'exact',
                     }}
                   >
-                    <Scale size={19} strokeWidth={2.2} color="#ffffff" />
-                    <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.2px', marginTop: '1px', color: '#ffffff' }}>ADVOCATE</span>
+                    <Scale size={20} strokeWidth={2.2} color="#fde68a" />
+                    <span style={{ fontSize: '6.5px', fontWeight: '800', letterSpacing: '0.5px', marginTop: '2px', color: '#fde68a' }}>ADVOCATE</span>
                   </div>
                 </div>
 

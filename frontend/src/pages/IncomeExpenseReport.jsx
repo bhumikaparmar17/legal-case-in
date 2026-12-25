@@ -700,6 +700,7 @@ export default function IncomeExpenseReport() {
               {/* Scrollable Rows */}
               <div
                 style={{
+                  flex: 1,
                   minHeight: '280px',
                   maxHeight: '420px',
                   overflowY: 'auto',
@@ -745,6 +746,7 @@ export default function IncomeExpenseReport() {
               {/* Bottom: Previous Balance Option + Today's Earning + Opening Balance + Grand Total */}
               <div
                 style={{
+                  marginTop: 'auto',
                   padding: '12px 16px',
                   background: '#f8fafc',
                   borderTop: '1.5px solid #0f172a',
@@ -753,7 +755,7 @@ export default function IncomeExpenseReport() {
                   alignItems: 'center',
                   gap: '14px',
                   flexWrap: 'wrap',
-                  minHeight: '116px',
+                  minHeight: '126px',
                   boxSizing: 'border-box',
                 }}
               >
@@ -887,6 +889,7 @@ export default function IncomeExpenseReport() {
               {/* Scrollable Rows */}
               <div
                 style={{
+                  flex: 1,
                   minHeight: '280px',
                   maxHeight: '420px',
                   overflowY: 'auto',
@@ -932,6 +935,7 @@ export default function IncomeExpenseReport() {
               {/* Bottom: Total Expense, Closing Balance & Grand Total */}
               <div
                 style={{
+                  marginTop: 'auto',
                   padding: '12px 16px',
                   background: '#f8fafc',
                   borderTop: '1.5px solid #0f172a',
@@ -940,7 +944,7 @@ export default function IncomeExpenseReport() {
                   justifyContent: 'center',
                   alignItems: 'flex-end',
                   gap: '6px',
-                  minHeight: '116px',
+                  minHeight: '126px',
                   boxSizing: 'border-box',
                 }}
               >

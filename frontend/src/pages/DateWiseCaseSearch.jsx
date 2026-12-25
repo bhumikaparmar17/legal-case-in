@@ -649,10 +649,30 @@ export default function DateWiseCaseSearch() {
           >
             ADVOCATE · CONTAI CRIMINAL BAR ASSOCIATION
           </div>
-          <div style={{ fontSize: '12px', fontWeight: '700', color: '#334155', marginTop: '3px', letterSpacing: '0.6px', lineHeight: 1.35 }}>
+          <div
+            style={{
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '12.5px',
+              fontWeight: '800',
+              color: '#1e293b',
+              marginTop: '3px',
+              letterSpacing: '0.7px',
+              lineHeight: 1.35,
+            }}
+          >
             CONTAI :: PURBA MEDINIPUR
           </div>
-          <div style={{ fontSize: '13px', fontWeight: '800', color: '#0f172a', marginTop: '4px', letterSpacing: '0.5px', lineHeight: 1.35 }}>
+          <div
+            style={{
+              fontFamily: "'Georgia', 'Times New Roman', serif",
+              fontSize: '13px',
+              fontWeight: '800',
+              color: '#0f172a',
+              marginTop: '4px',
+              letterSpacing: '0.6px',
+              lineHeight: 1.35,
+            }}
+          >
             PHONE NO: {OFFICE.phone}
           </div>
         </div>
