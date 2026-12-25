@@ -128,7 +128,7 @@ export default function Login() {
           </button>
 
           <button type="button" className="demo-hint" onClick={fillDemo}>
-            Demo login: <b>admin</b> / <b>admin123</b> <span>(click to fill)</span>
+            Demo login: <b>admin</b> <span>(click to fill)</span>
           </button>
         </form>
         <p className="login-copy">© {new Date().getFullYear()} LegalCase · All rights reserved</p>
