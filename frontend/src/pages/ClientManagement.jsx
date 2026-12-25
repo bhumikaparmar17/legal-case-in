@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
@@ -66,7 +67,7 @@ export default function ClientManagement({ viewMode }) {
     urgency: 'Normal',
     feeAgreement: 'Lump Sum Agreed',
     fees: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDate(),
     notes: '',
   })
 
@@ -275,7 +276,7 @@ export default function ClientManagement({ viewMode }) {
       urgency: client.urgency || 'Normal',
       feeAgreement: client.feeAgreement || 'Lump Sum Agreed',
       fees: client.fees !== undefined ? String(client.fees) : '',
-      date: client.date || new Date().toISOString().split('T')[0],
+      date: client.date || localDate(),
       notes: client.notes || '',
     })
     setErrors({})

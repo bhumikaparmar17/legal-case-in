@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -51,7 +52,7 @@ export default function WaitingList() {
     clientName: '',
     address: '',
     phone: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDate(),
     timeSlot: getCurrentTimeSlot(),
     status: 'Waiting',
     consultancyType: 'Conference',
@@ -79,7 +80,7 @@ export default function WaitingList() {
     phone: '',
     otherPhones: [],
     address: '',
-    joiningDate: new Date().toISOString().split('T')[0],
+    joiningDate: localDate(),
   }
   const [assistantForm, setAssistantForm] = useState(initialAssistantForm)
   const [savingAssistant, setSavingAssistant] = useState(false)
@@ -88,7 +89,7 @@ export default function WaitingList() {
     setEditingAssistantId(null)
     setAssistantForm({
       ...initialAssistantForm,
-      joiningDate: new Date().toISOString().split('T')[0],
+      joiningDate: localDate(),
     })
     setShowManageAssistants(false)
     setAssistantModalOpen(true)
@@ -102,7 +103,7 @@ export default function WaitingList() {
       phone: a.phone || '',
       otherPhones: Array.isArray(a.otherPhones) ? a.otherPhones : [],
       address: a.address || '',
-      joiningDate: a.joiningDate || new Date().toISOString().split('T')[0],
+      joiningDate: a.joiningDate || localDate(),
     })
     setAssistantModalOpen(true)
   }
@@ -272,7 +273,7 @@ export default function WaitingList() {
     setEditingItem(null)
     setFormData({
       ...initialForm,
-      date: new Date().toISOString().split('T')[0],
+      date: localDate(),
       timeSlot: getCurrentTimeSlot(),
     })
     setClientSearchQuery('')
@@ -409,7 +410,7 @@ export default function WaitingList() {
     showToast('success', `Status updated to ${newStatus}`)
   }
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
 
   const filteredList = useMemo(() => {
     const q = search.toLowerCase()

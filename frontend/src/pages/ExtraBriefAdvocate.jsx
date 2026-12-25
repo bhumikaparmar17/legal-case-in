@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
@@ -38,7 +39,7 @@ export default function ExtraBriefAdvocate() {
     advocateLawClerk: '',
     courtName: '',
     caseNumber: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDate(),
     evidenceDetails: '',
     remarks: '',
   }
@@ -82,7 +83,7 @@ export default function ExtraBriefAdvocate() {
     setEditingBrief(null)
     setFormData({
       ...initialForm,
-      date: new Date().toISOString().split('T')[0],
+      date: localDate(),
     })
     setShowModal(true)
   }
@@ -96,7 +97,7 @@ export default function ExtraBriefAdvocate() {
       advocateLawClerk: b.advocateLawClerk || '',
       courtName: b.courtName || '',
       caseNumber: b.caseNumber || '',
-      date: b.date || new Date().toISOString().split('T')[0],
+      date: b.date || localDate(),
       evidenceDetails: b.evidenceDetails || '',
       remarks: b.remarks || '',
     })

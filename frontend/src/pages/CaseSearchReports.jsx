@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -177,7 +178,7 @@ export default function CaseSearchReports() {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Case_Search_Report_${new Date().toISOString().split('T')[0]}.csv`)
+    link.setAttribute('download', `Case_Search_Report_${localDate()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

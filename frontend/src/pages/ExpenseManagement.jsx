@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -35,7 +36,7 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
   const initialExpenseForm = {
     headId: '',
     headName: '',
-    expenseDate: new Date().toISOString().split('T')[0],
+    expenseDate: localDate(),
     amount: '',
     paidTo: '',
     paymentMode: 'Cash',
@@ -296,7 +297,7 @@ export default function ExpenseManagement({ initialTab = 'expenses' }) {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Expense_Report_${new Date().toISOString().split('T')[0]}.csv`)
+    link.setAttribute('download', `Expense_Report_${localDate()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

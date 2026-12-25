@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -41,7 +42,7 @@ export default function ConsultancyFees() {
   const getInitialForm = () => ({
     clientName: '',
     phone: '',
-    consultationDate: new Date().toISOString().split('T')[0],
+    consultationDate: localDate(),
     amount: '',
     paymentMode: 'Cash',
     remarks: '',
@@ -179,7 +180,7 @@ export default function ConsultancyFees() {
     setFormData({
       clientName: item.clientName || item.name || '',
       phone: (item.phone || item.phoneNo || item.mobile || '').replace(/\D/g, '').slice(-10),
-      consultationDate: item.date || item.queueDate || new Date().toISOString().split('T')[0],
+      consultationDate: item.date || item.queueDate || localDate(),
       amount: itemFee > 0 ? String(itemFee) : '',
       paymentMode: 'Cash',
       remarks: item.address || item.purpose || '',
@@ -188,7 +189,7 @@ export default function ConsultancyFees() {
     showToast('info', `Loaded ${item.clientName || item.name} into consultancy form`)
   }
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
   const filteredQueue = waitingQueue
     .filter((w) => {
       const itemDate = w.date || w.queueDate || ''

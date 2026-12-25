@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useDeferredValue } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import {
@@ -27,7 +28,7 @@ export default function DateWiseReminders() {
   const [showClientDropdown, setShowClientDropdown] = useState(false)
   const [selectedDate, setSelectedDate] = useState(() => {
     const r = getReminders()
-    return r.length > 0 ? (r[0].date || r[0].nextDate || r[0].hearingDate || '') : new Date().toISOString().split('T')[0]
+    return r.length > 0 ? (r[0].date || r[0].nextDate || r[0].hearingDate || '') : localDate()
   })
   const [search, setSearch] = useState('')
   const [toast, setToast] = useState(null)
@@ -45,7 +46,7 @@ export default function DateWiseReminders() {
     phone: '',
     caseNo: '',
     courtName: '',
-    date: new Date().toISOString().split('T')[0],
+    date: localDate(),
     reasons: '',
     isOutsider: false,
   }
@@ -176,7 +177,7 @@ export default function DateWiseReminders() {
     setShowClientDropdown(false)
     setFormData({
       ...initialForm,
-      date: selectedDate || new Date().toISOString().split('T')[0],
+      date: selectedDate || localDate(),
       isOutsider: false,
     })
     setShowAddModal(true)

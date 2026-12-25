@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -420,7 +421,7 @@ export default function TvDisplayScreen() {
     }
     pendingAnnounceRef.current = null
     stopGapMusic()
-    const todayDateStr = new Date().toISOString().split('T')[0]
+    const todayDateStr = localDate()
     const tokenizedQueue = buildTokenizedDailyQueue(fullList, todayDateStr)
     const active = tokenizedQueue.filter((w) => w.status === 'Waiting' || w.status === 'In Consultation')
     const isEmergency = calledItem.consultancyType === 'Emergency'
@@ -1055,7 +1056,7 @@ export default function TvDisplayScreen() {
     return () => clearTimeout(timer)
   }, [annIndex, sortedAnnouncements.length, currentDuration])
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
 
   // Assign fixed daily token numbers before filtering out Completed clients
   const tokenizedQueue = useMemo(() => buildTokenizedDailyQueue(waitingList, todayStr), [waitingList, todayStr])

@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -25,7 +26,7 @@ export default function DueList() {
   const [payAmount, setPayAmount] = useState('')
   const [payMode, setPayMode] = useState('Cash')
   const [payRemarks, setPayRemarks] = useState('')
-  const [payDate, setPayDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [payDate, setPayDate] = useState(() => localDate())
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [toast, setToast] = useState(null)
 
@@ -157,7 +158,7 @@ export default function DueList() {
     const encodedUri = encodeURI(csvContent)
     const link = document.createElement('a')
     link.setAttribute('href', encodedUri)
-    link.setAttribute('download', `Outstanding_Due_List_${new Date().toISOString().split('T')[0]}.csv`)
+    link.setAttribute('download', `Outstanding_Due_List_${localDate()}.csv`)
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)

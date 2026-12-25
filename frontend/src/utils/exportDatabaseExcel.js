@@ -1,3 +1,4 @@
+import { localDate } from './localDate.js'
 import * as XLSXModule from 'xlsx-js-style'
 import { api } from '../services/api.js'
 import {
@@ -77,7 +78,7 @@ function downloadSingleSheet(rows, headers, sheetName, filePrefix) {
   const worksheet = createStyledWorksheet(rows, headers)
   const workbook = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(workbook, worksheet, sheetName)
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
   XLSX.writeFile(workbook, `${filePrefix}_${todayStr}.xlsx`)
   return { count: rows.length }
 }
@@ -454,7 +455,7 @@ export async function downloadCompleteDatabaseExcel() {
     totalRows += rows.length
   }
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
   XLSX.writeFile(workbook, `LegalCase_Complete_Backup_${todayStr}.xlsx`)
   return { sheets: preparers.length, totalRows }
 }

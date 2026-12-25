@@ -1,3 +1,4 @@
+import { localDate } from './localDate.js'
 import XLSX from 'xlsx-js-style'
 import {
   saveClient,
@@ -31,7 +32,7 @@ function toNum(val, fallback = 0) {
 }
 
 function toIsoDate(val, fallbackToday = false) {
-  const today = new Date().toISOString().split('T')[0]
+  const today = localDate()
   if (val === null || val === undefined || val === '') return fallbackToday ? today : ''
   if (typeof val === 'number' && val > 20000 && val < 80000) {
     // Excel serial date (days since 1899-12-30)
@@ -47,7 +48,7 @@ function toIsoDate(val, fallbackToday = false) {
     return `${yyyy}-${mm.padStart(2, '0')}-${dd.padStart(2, '0')}`
   }
   const parsed = new Date(s)
-  if (!Number.isNaN(parsed.getTime())) return parsed.toISOString().split('T')[0]
+  if (!Number.isNaN(parsed.getTime())) return localDate(parsed)
   return fallbackToday ? today : s
 }
 
@@ -227,8 +228,8 @@ export const IMPORT_CONFIGS = {
         caseNumber: caseNo,
         clientName,
         phone: toStr(pickField(rowMap, ['Phone No', 'PhoneNo', 'Phone', 'Mobile'])),
-        nextDate: nextDate || new Date().toISOString().split('T')[0],
-        hearingDate: nextDate || new Date().toISOString().split('T')[0],
+        nextDate: nextDate || localDate(),
+        hearingDate: nextDate || localDate(),
         for: purpose,
         stage: purpose,
         courtName: toStr(pickField(rowMap, ['Court Name', 'CourtName', 'Court'])),

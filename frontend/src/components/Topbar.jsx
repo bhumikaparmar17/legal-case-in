@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useEffect, useState, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Scale, Bell, LogOut, MapPin, Search, ChevronDown, Calendar, ShieldCheck, X, Menu, Settings, KeyRound, CheckCircle2, CheckCheck } from 'lucide-react'
@@ -85,7 +86,7 @@ export default function Topbar() {
 
   const notifications = (() => {
     void notifVersion
-    const todayStr = new Date().toISOString().split('T')[0]
+    const todayStr = localDate()
     const list = []
     const todayHearings = getCases().filter((c) => c.nextDate === todayStr).length
     if (todayHearings > 0) {

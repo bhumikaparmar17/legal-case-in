@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { api, notifyApiWriteError } from './api.js'
 // ==========================================================================
 // Comprehensive Database & Persistent Storage Service for LegalCase Suite
@@ -166,7 +167,10 @@ function readStorage(key, seedValue) {
   }
 }
 
+const writeCounts = {} // per key, to notice changes made while a full list is loading
+
 function writeStorage(key, data) {
+  writeCounts[key] = (writeCounts[key] || 0) + 1
   memoryStore[key] = data
   try {
     localStorage.setItem(key, JSON.stringify(data))
@@ -519,7 +523,7 @@ export function saveCase(caseData) {
       clientName: newCase.clientName,
       tcc: newCase.tcc || '',
       idNumber: newCase.idNumber || '',
-      paymentDate: new Date().toISOString().split('T')[0],
+      paymentDate: localDate(),
       amount: paidAmount,
       dueAmount,
       mode: caseData.paymentMode || 'Cash',
@@ -675,7 +679,7 @@ export function savePayment(paymentData, updateCaseRecord = true) {
     ...paymentData,
     id: newId,
     amount,
-    paymentDate: paymentData.paymentDate || new Date().toISOString().split('T')[0],
+    paymentDate: paymentData.paymentDate || localDate(),
     mode: paymentData.mode || 'Cash',
     remarks: paymentData.remarks || '',
     createdAt: new Date().toISOString(),
@@ -819,7 +823,7 @@ export function saveBill(billData) {
     totalAmount,
     paidAmount,
     dueAmount,
-    billDate: billData.billDate || new Date().toISOString().split('T')[0],
+    billDate: billData.billDate || localDate(),
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   }
@@ -936,7 +940,7 @@ export function saveAppearance(entryData) {
   const newEntry = {
     ...entryData,
     id: newId,
-    appearanceDate: entryData.appearanceDate || entryData.nextDate || new Date().toISOString().split('T')[0],
+    appearanceDate: entryData.appearanceDate || entryData.nextDate || localDate(),
     createdAt: new Date().toISOString(),
   }
 
@@ -944,7 +948,7 @@ export function saveAppearance(entryData) {
   writeStorage(APPEARANCES_KEY, updated)
 
   // Persist to MySQL CaseNext hearing records
-  const appearanceDate = entryData.appearanceDate || entryData.nextDate || new Date().toISOString().split('T')[0]
+  const appearanceDate = entryData.appearanceDate || entryData.nextDate || localDate()
   const send = async () => api.createReminder({
     caseId: await linkedId('case', entryData.caseId),
     clientName: entryData.clientName,
@@ -1107,7 +1111,7 @@ export function excludeConsultancyPayments(payments, consultancy) {
 }
 
 export function getDailyCollection(targetDate) {
-  const dateStr = String(targetDate || new Date().toISOString().split('T')[0]).slice(0, 10)
+  const dateStr = String(targetDate || localDate()).slice(0, 10)
   const payments = excludeConsultancyPayments(getPayments(), getConsultancyFees())
     .filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
   const consultancy = getConsultancyFees().filter((c) => String(c.consultationDate || c.date || '').slice(0, 10) === dateStr)
@@ -1183,7 +1187,7 @@ export function saveExpenseHead(headData) {
   const newHead = {
     ...headData,
     id: newId,
-    createdAt: new Date().toISOString().split('T')[0],
+    createdAt: localDate(),
   }
 
   const updated = [newHead, ...heads]
@@ -1246,7 +1250,7 @@ export function saveExpense(expenseData) {
     ...expenseData,
     id: newId,
     amount: Number(expenseData.amount || 0),
-    expenseDate: expenseData.expenseDate || new Date().toISOString().split('T')[0],
+    expenseDate: expenseData.expenseDate || localDate(),
     createdAt: new Date().toISOString(),
   }
 
@@ -1335,7 +1339,7 @@ export function saveConsultancyFee(feeData) {
     id: newId,
     receiptNo: feeData.receiptNo || receiptNo,
     amount: Number(feeData.amount || 0),
-    consultationDate: feeData.consultationDate || new Date().toISOString().split('T')[0],
+    consultationDate: feeData.consultationDate || localDate(),
     createdAt: new Date().toISOString(),
   }
 
@@ -1424,7 +1428,7 @@ export async function saveDocument(docData) {
   const newId = `DOC-NEW-${maxNum + 1}`
 
   const now = new Date()
-  const dateStr = `${now.toISOString().split('T')[0]} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+  const dateStr = `${localDate(now)} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 
   const docRecord = {
     id: newId,
@@ -1685,7 +1689,7 @@ export function saveWaitingListEntry(entryData, onSyncError) {
     registeredBy: staffVal,
     id: newId,
     status: entryData.status || 'Waiting',
-    date: entryData.date || new Date().toISOString().split('T')[0],
+    date: entryData.date || localDate(),
     createdAt: new Date().toISOString(),
   }
 
@@ -1895,6 +1899,24 @@ export function importDatabaseFromJSON(jsonString) {
 // =====================================================================
 let isSyncing = false
 
+// /sync sends only the latest 300 of these so the app opens quickly. Reports add up
+// totals, so the complete list is fetched afterwards when there may be more.
+const SYNC_LIMIT = 300
+
+async function loadFullList(key, syncRows, fetchAll, sort) {
+  if ((syncRows || []).length < SYNC_LIMIT) return
+  // Try again if something was saved or deleted while the list was downloading
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const writesBefore = writeCounts[key]
+    const rows = await fetchAll()
+    if (!Array.isArray(rows)) return
+    if (writeCounts[key] !== writesBefore) continue
+    memoryStore[key] = sort ? rows.sort(sort) : rows
+    dispatchStorageEvent()
+    return
+  }
+}
+
 export async function initStorageSync() {
   if (typeof window === 'undefined' || isSyncing) return
   isSyncing = true
@@ -1954,6 +1976,13 @@ export async function initStorageSync() {
       safeWrite(EXPENSES_KEY, (res.data.expenses || []).slice(0, 100))
 
       dispatchStorageEvent()
+
+      await Promise.all([
+        loadFullList(BILLS_KEY, res.data.bills, api.getBills),
+        loadFullList(PAYMENTS_KEY, res.data.payments, api.getPayments),
+        loadFullList(EXPENSES_KEY, res.data.expenses, api.getExpenses),
+        loadFullList(REMINDERS_KEY, res.data.reminders, api.getReminders, (a, b) => Number(b.id) - Number(a.id)),
+      ])
     }
   } catch (err) {
     console.warn('Backend MySQL initial sync error:', err)

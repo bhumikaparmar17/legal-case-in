@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -12,7 +13,7 @@ import './management.css'
 
 export default function DailyCollectionReport() {
   const navigate = useNavigate()
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(() => localDate())
   const [payments, setPayments] = useState(() => getPayments())
   const [consultancyFees, setConsultancyFees] = useState(() => getConsultancyFees())
 
@@ -32,7 +33,7 @@ export default function DailyCollectionReport() {
   }, [])
 
   const collectionData = useMemo(() => {
-    const dateStr = String(selectedDate || new Date().toISOString().split('T')[0]).slice(0, 10)
+    const dateStr = String(selectedDate || localDate()).slice(0, 10)
     const dayPayments = excludeConsultancyPayments(payments, consultancyFees).filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
     const dayConsultancy = consultancyFees.filter((c) => String(c.consultationDate || c.date || '').slice(0, 10) === dateStr)
 

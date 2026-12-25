@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -27,7 +28,7 @@ export default function WelcomeScreen() {
     })
   }, [])
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
   const todayCases = cases.filter((c) => c.nextDate === todayStr)
   const waitingClients = waitingList.filter((w) => w.status === 'Waiting')
 

@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -50,7 +51,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
   // ----------------------------------------------------
   const getInitialBillForm = () => ({
     billNumber: `BILL-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
-    billDate: new Date().toISOString().split('T')[0],
+    billDate: localDate(),
     caseId: '',
     clientId: '',
     clientName: '',
@@ -120,7 +121,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
     totalBillAmount: '',
     alreadyPaid: '0',
     dueAmount: '',
-    paymentDate: new Date().toISOString().split('T')[0],
+    paymentDate: localDate(),
     amount: '',
     dueAfterPayment: '',
     mode: 'Cash',
@@ -137,7 +138,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
   const [selectedPaymentClientFilter, setSelectedPaymentClientFilter] = useState(null)
 
   // Date-wise Tab Date
-  const [selectedDate, setSelectedDate] = useState(() => new Date().toISOString().split('T')[0])
+  const [selectedDate, setSelectedDate] = useState(() => localDate())
 
   useEffect(() => {
     // Only fetch from API if local storage cache is empty (avoids re-downloading 12MB+ on every tab switch)
@@ -352,7 +353,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
     const { total, paid, due, status } = getBillFinancials(b)
     setBillFormData({
       billNumber: b.billNumber || '',
-      billDate: b.billDate || new Date().toISOString().split('T')[0],
+      billDate: b.billDate || localDate(),
       caseId: b.caseId || (b.clientId ? `CLIENT-${b.clientId}` : ''),
       clientId: b.clientId || '',
       clientName: b.clientName || '',
@@ -699,7 +700,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
       totalBillAmount: String(effectiveTotal),
       alreadyPaid: String(totalPaidOther),
       dueAmount: String(dueBeforeThis),
-      paymentDate: p.paymentDate || new Date().toISOString().split('T')[0],
+      paymentDate: p.paymentDate || localDate(),
       amount: String(p.amount || ''),
       dueAfterPayment: String(dueAfterThis),
       mode: p.mode || 'Cash',

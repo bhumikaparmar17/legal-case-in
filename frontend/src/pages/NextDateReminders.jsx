@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useRef, useMemo, Fragment } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -56,7 +57,7 @@ export default function NextDateReminders() {
     psCaseNumber: '',
     courtName: '',
     underSection: '',
-    nextDate: new Date().toISOString().split('T')[0],
+    nextDate: localDate(),
     purpose: '',
     ppName: '',
     lc: '',
@@ -128,7 +129,7 @@ export default function NextDateReminders() {
 
   const showToast = (type, message) => setToast({ type, message })
 
-  const todayStr = new Date().toISOString().split('T')[0]
+  const todayStr = localDate()
 
   // Classify cases by appearance date
   const todayCases = useMemo(() => cases.filter((c) => c.nextDate === todayStr), [cases, todayStr])
@@ -573,7 +574,7 @@ export default function NextDateReminders() {
       psCaseNumber: psCaseVal,
       courtName: cs.courtName || '',
       underSection: cs.underSection || cs.us || '',
-      nextDate: cs.nextDate || new Date().toISOString().split('T')[0],
+      nextDate: cs.nextDate || localDate(),
       purpose: purposeVal,
       ppName: cs.ppName || '',
       lc: cs.lc || cs.lcName || '',
@@ -623,7 +624,7 @@ export default function NextDateReminders() {
         psCaseNumber: psCaseVal,
         courtName: matchedCase.courtName || '',
         underSection: matchedCase.underSection || matchedCase.us || '',
-        nextDate: matchedCase.nextDate || new Date().toISOString().split('T')[0],
+        nextDate: matchedCase.nextDate || localDate(),
         purpose: purposeVal,
         ppName: matchedCase.ppName || '',
         lc: matchedCase.lc || matchedCase.lcName || '',

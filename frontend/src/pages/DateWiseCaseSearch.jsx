@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -26,9 +27,9 @@ export default function DateWiseCaseSearch() {
     const apps = getAppearances()
     if (apps.length > 0) {
       const dates = apps.map((a) => a.appearanceDate).filter(Boolean).sort()
-      return dates[0] || new Date().toISOString().split('T')[0]
+      return dates[0] || localDate()
     }
-    return new Date().toISOString().split('T')[0]
+    return localDate()
   })
 
   const [search, setSearch] = useState('')
@@ -412,7 +413,7 @@ export default function DateWiseCaseSearch() {
                   className="btn-secondary"
                   style={{ display: 'flex', alignItems: 'center', gap: '5px', padding: '8px 12px', height: '38px', fontSize: '12px', fontWeight: '600' }}
                   onClick={() => {
-                    setSelectedDate(new Date().toISOString().split('T')[0])
+                    setSelectedDate(localDate())
                     setPdfPage(1)
                   }}
                   title="Jump to today's hearings"

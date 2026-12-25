@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
@@ -19,10 +20,12 @@ export default function IncomeExpenseReport() {
   const [consultancy, setConsultancy] = useState(() => getConsultancyFees())
 
   // Date filters
-  const [fromDate, setFromDate] = useState('2026-11-15')
-  const [toDate, setToDate] = useState('2026-11-20')
-  const [appliedFrom, setAppliedFrom] = useState('2026-11-15')
-  const [appliedTo, setAppliedTo] = useState('2026-11-20')
+  // Opens on the current month: 1st of the month up to today
+  const monthStart = `${localDate().slice(0, 8)}01`
+  const [fromDate, setFromDate] = useState(monthStart)
+  const [toDate, setToDate] = useState(() => localDate())
+  const [appliedFrom, setAppliedFrom] = useState(monthStart)
+  const [appliedTo, setAppliedTo] = useState(() => localDate())
   const [dateError, setDateError] = useState('')
   const [showPreviousBalance, setShowPreviousBalance] = useState(true)
 
@@ -31,7 +34,7 @@ export default function IncomeExpenseReport() {
   const [calendarMode, setCalendarMode] = useState('range') // 'single' | 'range'
   const [rangePickStep, setRangePickStep] = useState(0) // 0: start, 1: end
   const [calMonth, setCalMonth] = useState(() => {
-    const d = new Date('2026-11-15T00:00:00')
+    const d = new Date()
     return { year: d.getFullYear(), month: d.getMonth() }
   })
   const calWrapRef = useRef(null)
@@ -194,7 +197,7 @@ export default function IncomeExpenseReport() {
   }
 
   const handleSelectToday = () => {
-    const todayIso = new Date().toISOString().split('T')[0]
+    const todayIso = localDate()
     const now = new Date()
     setCalendarMode('single')
     setFromDate(todayIso)

@@ -1,3 +1,4 @@
+import { localDate } from '../utils/localDate.js'
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import {
@@ -75,10 +76,10 @@ export default function CaseManagement() {
       vsName: '',
       underSection: '',
       purpose: 'Bail / Scrutiny',
-      nextDate: d.toISOString().split('T')[0],
+      nextDate: localDate(d),
       psCaseNumber: '',
       psCaseDate: '',
-      startDate: new Date().toISOString().split('T')[0],
+      startDate: localDate(),
       rackNo: '',
       roomNo: '',
       ppName: '',
@@ -488,7 +489,7 @@ export default function CaseManagement() {
             const purpose = row['purposestage'] || row['purpose'] || row['for'] || 'Bail Scrutiny'
             const nextDate = row['nexthearingdate'] || row['nextdate'] || ''
             const psCaseNumber = row['pscasenumber'] || row['pscaseno'] || row['ps'] || ''
-            const startDate = row['startdate'] || row['filingdate'] || new Date().toISOString().split('T')[0]
+            const startDate = row['startdate'] || row['filingdate'] || localDate()
             const rackNo = row['chamberrackno'] || row['rackno'] || row['rack'] || ''
             const roomNo = row['chamberroomno'] || row['roomno'] || row['room'] || ''
             const ppName = row['publicprosecutor'] || row['ppname'] || row['pp'] || ''

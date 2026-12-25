@@ -5,6 +5,7 @@ const fs = require('fs')
 const crypto = require('crypto')
 const db = require('../config/db')
 const { createToken, requireAuth } = require('../middleware/auth')
+const { officeDate, officeDateTime } = require('../utils/officeDate')
 const { limitLogin } = require('../middleware/loginLimiter')
 const { hashPassword, verifyPassword, isLegacyHash } = require('../utils/password')
 
@@ -724,7 +725,7 @@ router.post('/bills', async (req, res) => {
       particulars, details, description, remarks
     } = req.body
     const parsedClientId = clientId ? parseInt(String(clientId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = billDate || billingDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = billDate || billingDate || date || officeDate()
     const amountVal = Number(amount || totalAmount || totalBillAmount || 0)
     const detailsVal = particulars || details || description || remarks || ''
 
@@ -768,7 +769,7 @@ router.put('/bills/:id', requireId(), async (req, res) => {
     } = req.body
 
     const parsedClientId = clientId ? parseInt(String(clientId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = billDate || billingDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = billDate || billingDate || date || officeDate()
     const amountVal = Number(amount || totalAmount || totalBillAmount || 0)
     const detailsVal = particulars || details || description || remarks || ''
 
@@ -851,7 +852,7 @@ router.post('/payments', async (req, res) => {
   try {
     const { clientId, date, paymentDate, amount, paidAmount, remarks, details } = req.body
     const parsedClientId = clientId ? parseInt(String(clientId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = paymentDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = paymentDate || date || officeDate()
     const amountVal = Number(amount || paidAmount || 0)
     const detailsVal = remarks || details || ''
 
@@ -1060,7 +1061,7 @@ router.post('/expenses', async (req, res) => {
   try {
     const { headId, expenseId, paidTo, date, expenseDate, amount, remarks, details } = req.body
     const parsedHeadId = (headId || expenseId) ? parseInt(String(headId || expenseId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = expenseDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = expenseDate || date || officeDate()
     const amountVal = Number(amount || 0)
     const detailsVal = remarks || details || ''
 
@@ -1088,7 +1089,7 @@ router.put('/expenses/:id', requireId(), async (req, res) => {
     const { id } = req.params
     const { headId, expenseId, paidTo, date, expenseDate, amount, remarks, details } = req.body
     const parsedHeadId = (headId || expenseId) ? parseInt(String(headId || expenseId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = expenseDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = expenseDate || date || officeDate()
     const amountVal = Number(amount || 0)
     const detailsVal = remarks || details || ''
 
@@ -1212,7 +1213,7 @@ router.post('/waiting-list', async (req, res) => {
     const { name, clientName, status, address, phoneNo, mobile, phone, consultancyFee, fee, amount, staffName, registeredBy, timeSlot, consultancyType, date, queueDate } = req.body
     const nameVal = (name || clientName || '').trim()
     const phoneVal = phoneNo || mobile || phone || ''
-    const dateVal = queueDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = queueDate || date || officeDate()
     const typeVal = consultancyType || 'Conference'
     const statusVal = status === 'In Consultation' ? 1 : status === 'Completed' ? 2 : 0
     const feeVal = Number(consultancyFee ?? fee ?? amount ?? 0) || 0
@@ -1580,7 +1581,7 @@ router.post('/announcements', async (req, res) => {
     const msgVal = (text || message || '').trim()
     const catVal = tag || category || 'Chamber Advisory'
     const prioVal = priority || 'Normal'
-    const dateVal = noticeDate || date || new Date().toISOString().split('T')[0]
+    const dateVal = noticeDate || date || officeDate()
 
     const result = await query(
       'INSERT INTO announcements (Headline, Message, Category, Priority, NoticeDate, IsActive) VALUES (?, ?, ?, ?, ?, 1)',
@@ -1653,7 +1654,7 @@ router.get('/consultancy-fees', async (req, res) => {
 router.post('/consultancy-fees', async (req, res) => {
   try {
     const { clientName, phone, consultationDate, amount, paymentMode, remarks } = req.body
-    const dateVal = consultationDate || new Date().toISOString().split('T')[0]
+    const dateVal = consultationDate || officeDate()
     const amountVal = Number(amount || 0)
     const modeVal = paymentMode || 'Cash'
     const remarksVal = remarks || ''
@@ -1806,7 +1807,7 @@ router.post('/extra-briefs', async (req, res) => {
       advocateLawClerk: (advocateLawClerk || '').trim(),
       courtName: (courtName || '').trim(),
       caseNumber: (caseNumber || '').trim(),
-      date: date || new Date().toISOString().split('T')[0],
+      date: date || officeDate(),
       evidenceDetails: (evidenceDetails || '').trim(),
       remarks: (remarks || '').trim(),
       createdAt: new Date().toISOString(),
@@ -1958,8 +1959,7 @@ router.post('/documents', async (req, res) => {
     })
     const newId = `DOC-${maxNum + 1}`
 
-    const now = new Date()
-    const dateStr = `${now.toISOString().split('T')[0]} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+    const dateStr = officeDateTime()
 
     // Save binary file to uploads directory if provided
     let savedFileName = null
