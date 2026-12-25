@@ -153,6 +153,10 @@ app.use((err, req, res, next) => {
       message: err.message,
     })
   }
+  if (err && err.status >= 400 && err.status < 500) {
+    const message = err.status === 413 ? 'The file or request is too large' : 'Invalid request data'
+    return res.status(err.status).json({ status: 'error', error: message, message })
+  }
   res.status(500).json({
     status: 'error',
     message: 'Internal server error',

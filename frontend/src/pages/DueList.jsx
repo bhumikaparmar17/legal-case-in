@@ -10,7 +10,7 @@ import Pagination from '../components/Pagination.jsx'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import { OFFICE } from '../data/menu.js'
 import {
-  getDueList, refreshDueSources, getPaymentsByCaseId, savePayment, clearCaseDue, updateBill, onStorageUpdate
+  getDueList, refreshDueSources, getPaymentsByCaseId, savePayment, clearCaseDue, writeOffDue, onStorageUpdate
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -121,7 +121,7 @@ export default function DueList() {
     const cs = deleteTarget
     try {
       if (cs.billId) {
-        updateBill(cs.billId, { paidAmount: Number(cs.totalFees || 0), dueAmount: 0, status: 'Paid' })
+        writeOffDue(cs.clientId, cs.dueAmount)
       }
       if (cs.sourceType !== 'bill') {
         clearCaseDue(cs.id)

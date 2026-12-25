@@ -96,8 +96,9 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
     const paidFromBill = (bBillId ? paymentsByBill.get(bBillId) : 0) || (bBillNo ? paymentsByBill.get(bBillNo) : 0) || 0
     const paidFromClient = bClientId ? (paymentsByClient.get(bClientId) || 0) : 0
     const paid = Math.max(Number(b.paidAmount || 0), paidFromBill || paidFromClient)
-    const due = Math.max(0, total - paid)
-    const status = total > 0 && paid >= total ? 'Paid' : paid > 0 ? 'Partial' : 'Due'
+    const writtenOff = Number(b.writtenOff || 0)
+    const due = Math.max(0, total - paid - writtenOff)
+    const status = total > 0 && paid + writtenOff >= total ? 'Paid' : paid > 0 ? 'Partial' : 'Due'
     return { total, paid, due, status }
   }
 
@@ -271,7 +272,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
           ...cs,
           dropdownKey: key,
           caseId: cs.id,
-          clientId: cs.clientId || String(cs.id),
+          clientId: cs.clientId || '',
           clientName: cs.clientName || '',
           caseNumber: cs.caseNumber || cs.caseNo || '',
           courtName: cs.courtName || '',
@@ -314,7 +315,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
     const disc = Number(billFormData.discount || 0)
     const total = Math.max(0, contract + addl - disc)
 
-    const resolvedClientId = cs.clientId || String(cs.id) || 'CL-1001'
+    const resolvedClientId = cs.clientId || ''
     const resolvedClientName = cs.clientName || cs.name || ''
     const resolvedCaseId = cs.caseId || (cs.isDirectClient ? `CLIENT-${resolvedClientId}` : cs.id)
     const resolvedCaseNo = cs.caseNumber || (cs.isDirectClient ? 'Direct Client (No Case Docket)' : '')
@@ -590,7 +591,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
           ...cs,
           dropdownKey: key,
           caseId: cs.id,
-          clientId: cs.clientId || String(cs.id),
+          clientId: cs.clientId || '',
           clientName: cs.clientName || '',
           caseNumber: cs.caseNumber || cs.caseNo || '',
           courtName: cs.courtName || '',
@@ -617,7 +618,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
 
   const handleSelectCaseForPayment = (cs) => {
     const contract = Number(cs.contractAmount || cs.tcc || cs.totalFees || cs.fees || 0)
-    const resolvedClientId = cs.clientId || String(cs.id) || 'CL-1001'
+    const resolvedClientId = cs.clientId || ''
     const resolvedClientName = cs.clientName || cs.name || ''
     const resolvedCaseId = cs.caseId || (cs.isDirectClient ? `CLIENT-${resolvedClientId}` : cs.id)
     const resolvedCaseNo = cs.caseNumber || (cs.isDirectClient ? 'Direct Client / Chamber' : '')
@@ -1079,7 +1080,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                             onMouseLeave={(e) => e.currentTarget.style.background = '#ffffff'}
                           >
                             <div>
-                              <div style={{ fontSize: '11px', fontWeight: '700', color: '#2563eb' }}>{cs.clientId || 'CL-1001'}</div>
+                              <div style={{ fontSize: '11px', fontWeight: '700', color: '#2563eb' }}>{cs.clientId || '—'}</div>
                               <strong style={{ fontSize: '13px', color: '#0f172a' }}>{cs.clientName}</strong>
                               <div style={{ fontSize: '11px', color: '#64748b' }}>{cs.caseNumber} · {cs.courtName}</div>
                             </div>
@@ -1556,7 +1557,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                             onMouseLeave={(e) => e.currentTarget.style.background = '#ffffff'}
                           >
                             <div>
-                              <div style={{ fontSize: '11px', fontWeight: '700', color: '#10b981' }}>{cs.clientId || 'CL-1001'}</div>
+                              <div style={{ fontSize: '11px', fontWeight: '700', color: '#10b981' }}>{cs.clientId || '—'}</div>
                               <strong style={{ fontSize: '13px', color: '#0f172a' }}>{cs.clientName}</strong>
                               <div style={{ fontSize: '11px', color: '#64748b' }}>{cs.caseNumber} · {cs.courtName}</div>
                             </div>
@@ -1810,7 +1811,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                             <td><span style={{ fontSize: '11px', color: '#475569' }}>{p.paymentDate}</span></td>
                             <td>
                               <span className="id-pill" style={{ background: '#ecfdf5', color: '#047857' }}>
-                                {p.clientId || 'CL-1001'}
+                                {p.clientId || '—'}
                               </span>
                             </td>
                             <td><strong className="primary-text">{p.clientName}</strong></td>
@@ -1962,7 +1963,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                           </div>
                           <div>
                             <strong>Client ID:</strong>{' '}
-                            <span style={{ fontWeight: '700', color: '#1d4ed8' }}>{p.clientId || 'CL-1001'}</span>
+                            <span style={{ fontWeight: '700', color: '#1d4ed8' }}>{p.clientId || '—'}</span>
                           </div>
                           <div>
                             <strong>Receipt No:</strong>{' '}
@@ -2039,7 +2040,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
               <div style={{ textAlign: 'right' }}>
                 <div><b>Bill No:</b> {selectedBillForPrint.billNumber}</div>
                 <div><b>Bill Date:</b> {selectedBillForPrint.billDate}</div>
-                <div><b>Status:</b> {Number(selectedBillForPrint.paidAmount || 0) >= Number(selectedBillForPrint.totalBillAmount || 0) ? 'PAID' : 'DUE'}</div>
+                <div><b>Status:</b> {Number(selectedBillForPrint.paidAmount || 0) + Number(selectedBillForPrint.writtenOff || 0) >= Number(selectedBillForPrint.totalBillAmount || 0) ? 'PAID' : 'DUE'}</div>
               </div>
             </div>
 
@@ -2092,7 +2093,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
                 <tr>
                   <td style={{ padding: '6px 8px', fontSize: '12px', color: '#dc2626' }}>Balance Payable</td>
                   <td style={{ textAlign: 'right', padding: '6px 8px', fontSize: '13px', color: '#dc2626', fontWeight: '800' }}>
-                    ₹{Math.max(0, Number(selectedBillForPrint.totalBillAmount || 0) - Number(selectedBillForPrint.paidAmount || 0)).toLocaleString('en-IN')}
+                    ₹{Math.max(0, Number(selectedBillForPrint.totalBillAmount || 0) - Number(selectedBillForPrint.paidAmount || 0) - Number(selectedBillForPrint.writtenOff || 0)).toLocaleString('en-IN')}
                   </td>
                 </tr>
               </tbody>
@@ -2142,7 +2143,7 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
               <div>
                 <div><b>Receipt No:</b> {selectedReceiptForPrint.receiptNumber || selectedReceiptForPrint.id}</div>
                 <div><b>Date:</b> {selectedReceiptForPrint.paymentDate}</div>
-                <div><b>Client ID:</b> {selectedReceiptForPrint.clientId || 'CL-1001'}</div>
+                <div><b>Client ID:</b> {selectedReceiptForPrint.clientId || '—'}</div>
               </div>
               <div style={{ textAlign: 'right' }}>
                 <div><b>Case Docket:</b> {selectedReceiptForPrint.caseId}</div>

@@ -169,6 +169,11 @@ function readStorage(key, seedValue) {
 
 const writeCounts = {} // per key, to notice changes made while a full list is loading
 
+// The server creates, edits and removes the payment entry of a consultancy fee
+async function refreshPayments() {
+  await loadList(PAYMENTS_KEY, api.getPayments)
+}
+
 function writeStorage(key, data) {
   writeCounts[key] = (writeCounts[key] || 0) + 1
   memoryStore[key] = data
@@ -393,6 +398,10 @@ export function deleteClient(id) {
   const clients = getClients()
   const index = clients.findIndex((c) => isRecord('client', c, id))
   const removed = clients[index]
+  const isTheirs = (r) => String(r.clientId) === String(removed?.id ?? id)
+  if (getCases().some(isTheirs) || getBills().some(isTheirs) || getPayments().some(isTheirs)) {
+    throw new Error('This client has cases, bills or payments. Delete those first.')
+  }
   writeStorage(CLIENTS_KEY, clients.filter((c) => !isRecord('client', c, id)))
   syncDelete('client', id, CLIENTS_KEY, removed, index, (realId) => api.deleteClient(realId))
   return true
@@ -431,7 +440,7 @@ export function getCases() {
   if (!cases || !Array.isArray(cases)) return []
   return cases.map((cs) => ({
     ...cs,
-    clientId: cs.clientId || 'CL-1001',
+    clientId: cs.clientId || '',
     regNumber: cs.regNumber || cs.reck || '',
     reck: cs.reck || cs.regNumber || '',
   }))
@@ -534,6 +543,8 @@ export function saveCase(caseData) {
   return newCase
 }
 
+const caseSaves = new Map() // case ID -> its latest save, still running or finished
+
 export function updateCase(id, caseData) {
   const cases = getCases()
   const idx = cases.findIndex((c) => String(c.id).toLowerCase() === String(id).toLowerCase())
@@ -560,10 +571,14 @@ export function updateCase(id, caseData) {
     dueAmount,
     updatedAt: new Date().toISOString(),
   }
+  // A new date starts a new hearing: show its purpose, not the previous hearing's
+  if (fields.nextDate && fields.nextDate !== previous.nextDate && fields.nextFor === undefined) {
+    updatedCase.nextFor = fields.purpose || fields.caseFor || previous.caseFor || ''
+  }
 
   cases[idx] = updatedCase
   writeStorage(CASES_KEY, cases)
-  syncUpdate('case', id, CASES_KEY, previous, async (realId) => {
+  const saving = syncUpdate('case', id, CASES_KEY, previous, async (realId) => {
     const payload = { ...caseData }
     // 'CL-1001' is the on-screen default for a case with no client: do not link it to client 1001
     if (payload.clientId === 'CL-1001' && !pendingIds.has('client:CL-1001')) delete payload.clientId
@@ -572,6 +587,7 @@ export function updateCase(id, caseData) {
   }).then((ok) => {
     if (!ok && restoreDate) restoreDate()
   })
+  caseSaves.set(String(id), saving)
   return updatedCase
 }
 
@@ -680,7 +696,7 @@ export function savePayment(paymentData, updateCaseRecord = true) {
     id: newId,
     amount,
     paymentDate: paymentData.paymentDate || localDate(),
-    mode: paymentData.mode || 'Cash',
+    mode: paymentData.mode || paymentData.paymentMode || 'Cash',
     remarks: paymentData.remarks || '',
     createdAt: new Date().toISOString(),
   }
@@ -702,8 +718,14 @@ export function savePayment(paymentData, updateCaseRecord = true) {
     details: paymentData.remarks || paymentData.details || paymentData.mode || 'Payment',
   }
   syncCreate('payment', newId, PAYMENTS_KEY, async () => {
-    if (paymentData.caseId) await linkedId('case', paymentData.caseId) // stop if the case was not saved
-    return api.createPayment({ ...apiPayload, clientId: await linkedId('client', apiPayload.clientId) })
+    // waits for a new case to be saved, and stops if it was not
+    const caseId = paymentData.caseId ? await linkedId('case', paymentData.caseId) : ''
+    return api.createPayment({
+      ...apiPayload,
+      caseId,
+      paymentMode: newPayment.mode,
+      clientId: await linkedId('client', apiPayload.clientId),
+    })
   }).then((realId) => {
     if (!realId && paymentData.caseId) recalculateCaseFinancials(paymentData.caseId)
   })
@@ -738,6 +760,8 @@ export function updatePayment(id, paymentData) {
   syncUpdate('payment', id, PAYMENTS_KEY, previous, async (realId) => api.updatePayment(realId, {
     clientId: await linkedId('client', updatedPayment.clientId),
     paymentDate: updatedPayment.paymentDate,
+    ...(updatedPayment.caseId && { caseId: await linkedId('case', updatedPayment.caseId) }),
+    paymentMode: updatedPayment.mode,
     amount: updatedPayment.amount,
     paidAmount: updatedPayment.amount,
     remarks: updatedPayment.remarks || updatedPayment.details || updatedPayment.mode || '',
@@ -850,7 +874,7 @@ export function updateBill(id, billData) {
   const payments = getPayments().filter((p) => p.billId === bills[idx].id || p.billId === bills[idx].billNumber || (p.caseId && p.caseId === bills[idx].caseId))
   const computedPaid = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0)
   const paidAmount = billData.paidAmount !== undefined ? Number(billData.paidAmount) : computedPaid
-  const dueAmount = Math.max(0, totalAmount - paidAmount)
+  const dueAmount = Math.max(0, totalAmount - paidAmount - Number(bills[idx].writtenOff || 0))
 
   const previous = bills[idx]
   bills[idx] = {
@@ -881,6 +905,25 @@ export function updateBill(id, billData) {
     clientId: await linkedId('client', payload.clientId),
   }))
   return bills[idx]
+}
+
+// "Remove Due": record the unpaid amount as written off, newest bill first.
+// It is not a payment, so it never shows up as money received.
+export function writeOffDue(clientId, amount) {
+  const bills = getBills()
+  const newestFirst = bills
+    .filter((b) => String(b.clientId || '').trim() === String(clientId).trim())
+    .sort((a, b) => String(b.billDate || b.date || '').localeCompare(String(a.billDate || a.date || '')))
+  let left = Number(amount || 0)
+  newestFirst.forEach((bill) => {
+    const total = Number(bill.totalBillAmount ?? bill.totalAmount ?? bill.amount ?? 0)
+    const part = Math.min(total - Number(bill.writtenOff || 0), left)
+    if (part <= 0) return
+    left -= part
+    const writtenOff = Number(bill.writtenOff || 0) + part
+    writeStorage(BILLS_KEY, getBills().map((b) => (b.id === bill.id ? { ...b, writtenOff } : b)))
+    syncUpdate('bill', bill.id, BILLS_KEY, bill, (realId) => api.updateBill(realId, { writtenOff }))
+  })
 }
 
 export function deleteBill(id) {
@@ -949,8 +992,9 @@ export function saveAppearance(entryData) {
 
   // Persist to MySQL CaseNext hearing records
   const appearanceDate = entryData.appearanceDate || entryData.nextDate || localDate()
+  const caseSave = caseSaves.get(String(entryData.caseId))
   const send = async () => api.createReminder({
-    caseId: await linkedId('case', entryData.caseId),
+    caseId: await Promise.resolve(caseSave).then(() => linkedId('case', entryData.caseId)),
     clientName: entryData.clientName,
     phone: entryData.phone,
     nextDate: appearanceDate,
@@ -1014,11 +1058,13 @@ export function getDueList() {
     const cid = String(b.clientId || '').trim()
     if (!cid) return
     const amt = Number(b.totalBillAmount ?? b.totalAmount ?? b.contractAmount ?? b.amount ?? 0)
+    const writtenOff = Number(b.writtenOff || 0)
     const prev = billedByClient.get(cid)
     if (!prev) {
-      billedByClient.set(cid, { total: amt, latestBill: b, billCount: 1 })
+      billedByClient.set(cid, { total: amt, writtenOff, latestBill: b, billCount: 1 })
     } else {
       prev.total += amt
+      prev.writtenOff += writtenOff
       prev.billCount += 1
       if (String(b.billDate || b.date || '') > String(prev.latestBill.billDate || prev.latestBill.date || '')) {
         prev.latestBill = b
@@ -1030,9 +1076,9 @@ export function getDueList() {
   const handledClients = new Set()
 
   // 1. Client-wise verified net due from Billing minus Payments
-  billedByClient.forEach(({ total, latestBill, billCount }, cid) => {
+  billedByClient.forEach(({ total, writtenOff, latestBill, billCount }, cid) => {
     const paid = paidByClient.get(cid) || 0
-    const due = Math.max(0, total - paid)
+    const due = Math.max(0, total - paid - writtenOff)
     if (due <= 0) return
 
     handledClients.add(cid)
@@ -1359,7 +1405,7 @@ export function saveConsultancyFee(feeData) {
     id: String(res.id),
     receiptNo: res.receiptNo || `REC-${res.id}`,
     dbId: res.dbId,
-  }))
+  })).then((realId) => realId && refreshPayments())
 
   return newEntry
 }
@@ -1389,6 +1435,7 @@ export function updateConsultancyFee(id, feeData) {
     remarks: fees[idx].remarks,
   }
   syncUpdate('consultancy', id, CONSULTANCY_KEY, previous, (realId) => api.updateConsultancyFee(realId, payload))
+    .then((ok) => ok && refreshPayments())
 
   return fees[idx]
 }
@@ -1399,6 +1446,7 @@ export function deleteConsultancyFee(id) {
   const removed = fees[index]
   writeStorage(CONSULTANCY_KEY, fees.filter((f) => !isRecord('consultancy', f, id)))
   syncDelete('consultancy', id, CONSULTANCY_KEY, removed, index, (realId) => api.deleteConsultancyFee(realId))
+    .then((ok) => ok && refreshPayments())
   return true
 }
 
@@ -1550,7 +1598,12 @@ export function saveReminder(reminderData) {
     ...record,
     id: String(res.id),
     isOutsider: Boolean(res.isOutsider ?? isOutsiderFlag),
-  }))
+  })).then((realId) => {
+    if (!realId) return
+    const list = readList(REMINDERS_KEY)
+    const first = list.findIndex((r) => String(r.id) === realId)
+    writeStorage(REMINDERS_KEY, list.filter((r, i) => i === first || String(r.id) !== realId))
+  })
   return newReminder
 }
 
@@ -1905,6 +1958,10 @@ const SYNC_LIMIT = 300
 
 async function loadFullList(key, syncRows, fetchAll, sort) {
   if ((syncRows || []).length < SYNC_LIMIT) return
+  await loadList(key, fetchAll, sort)
+}
+
+async function loadList(key, fetchAll, sort) {
   // Try again if something was saved or deleted while the list was downloading
   for (let attempt = 0; attempt < 3; attempt += 1) {
     const writesBefore = writeCounts[key]

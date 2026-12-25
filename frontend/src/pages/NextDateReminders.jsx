@@ -251,6 +251,7 @@ export default function NextDateReminders() {
       (c.phone && c.phone.includes(q)) ||
       (c.id && String(c.id).toLowerCase().includes(q)) ||
       (c.purpose && c.purpose.toLowerCase().includes(q)) ||
+      (c.nextFor && c.nextFor.toLowerCase().includes(q)) ||
       (c.ppName && c.ppName.toLowerCase().includes(q)) ||
       (c.psCaseNumber && c.psCaseNumber.toLowerCase().includes(q))
     )
@@ -269,7 +270,7 @@ export default function NextDateReminders() {
   // Format WhatsApp Message
   const buildReminderMessage = (cs) => {
     const advocate = cs.advocateName || OFFICE.name
-    return `COURT APPEARANCE NOTICE:\nDear ${cs.clientName},\nThis is a court appearance notification from the Chambers of Adv. ${advocate}.\n\nCase No: ${cs.caseNumber}\nCourt: ${cs.courtName}\nAppearance Date: ${cs.nextDate}\nPurpose: ${cs.purpose || 'Court appearance'}\nPP Name: ${cs.ppName || 'N/A'}\n\nPlease reach chambers or court premises by 10:30 AM with all relevant briefs and papers.\nChambers: ${OFFICE.address}`
+    return `COURT APPEARANCE NOTICE:\nDear ${cs.clientName},\nThis is a court appearance notification from the Chambers of Adv. ${advocate}.\n\nCase No: ${cs.caseNumber}\nCourt: ${cs.courtName}\nAppearance Date: ${cs.nextDate}\nPurpose: ${cs.nextFor || cs.purpose || 'Court appearance'}\nPP Name: ${cs.ppName || 'N/A'}\n\nPlease reach chambers or court premises by 10:30 AM with all relevant briefs and papers.\nChambers: ${OFFICE.address}`
   }
 
   // Open WhatsApp Click-to-Chat
@@ -302,7 +303,7 @@ export default function NextDateReminders() {
   const handleOpenReschedule = (cs) => {
     setRescheduleCase(cs)
     setNewNextDate(cs.nextDate || '')
-    setNewPurpose(cs.purpose || '')
+    setNewPurpose(cs.nextFor || cs.purpose || '')
   }
 
   const handleSaveReschedule = (e) => {
@@ -314,10 +315,10 @@ export default function NextDateReminders() {
 
     try {
       const prevDate = rescheduleCase.nextDate
-      const prevPurpose = rescheduleCase.purpose
+      const prevPurpose = rescheduleCase.nextFor || rescheduleCase.purpose
       const updated = updateCase(rescheduleCase.id, {
         nextDate: newNextDate,
-        purpose: newPurpose || rescheduleCase.purpose,
+        nextFor: newPurpose || prevPurpose,
       })
       setCases(getCases())
       setReminders((prev) => {
@@ -339,7 +340,7 @@ export default function NextDateReminders() {
             id: `local-next-${cid}-${newNextDate}`,
             caseId: cid,
             nextDate: newNextDate,
-            for: newPurpose || rescheduleCase.purpose || 'Court appearance',
+            for: newPurpose || prevPurpose || 'Court appearance',
             courtName: rescheduleCase.courtName || '',
             ppName: rescheduleCase.ppName || '',
             notes: rescheduleCase.notes || '',
@@ -567,7 +568,7 @@ export default function NextDateReminders() {
     setNewEntryForm({
       caseId: cs.id,
       isExistingClient: true,
-      clientId: cs.clientId || matchedClient?.id || 'CL-1001',
+      clientId: cs.clientId || matchedClient?.id || '',
       clientName: cs.clientName || matchedClient?.name || '',
       phone: cs.phone || matchedClient?.phone || '',
       caseNumber: caseNoVal,
@@ -765,7 +766,7 @@ export default function NextDateReminders() {
           caseNumber: newEntryForm.caseNumber,
           courtName: newEntryForm.courtName,
           nextDate: newEntryForm.nextDate,
-          purpose: newEntryForm.purpose || targetCase.purpose || 'Court appearance',
+          nextFor: newEntryForm.purpose || targetCase.nextFor || 'Court appearance',
           psCaseNumber: newEntryForm.psCaseNumber,
           ppName: newEntryForm.ppName,
           notes: newEntryForm.notes,
@@ -1165,7 +1166,7 @@ export default function NextDateReminders() {
                             </td>
                             <td>
                               <span style={{ fontSize: '12px', color: '#334155', fontWeight: '500' }}>
-                                {cs.purpose || 'Court appearance'}
+                                {cs.nextFor || cs.purpose || 'Court appearance'}
                               </span>
                             </td>
                             <td className="no-print" style={{ textAlign: 'center' }}>
@@ -1493,7 +1494,7 @@ export default function NextDateReminders() {
                 </div>
                 <div>
                   <span style={{ color: '#64748b', display: 'block' }}>For / Hearing Purpose:</span>
-                  <strong style={{ fontSize: '13px', color: '#0f172a' }}>{actionCase.purpose || 'Court appearance'}</strong>
+                  <strong style={{ fontSize: '13px', color: '#0f172a' }}>{actionCase.nextFor || actionCase.purpose || 'Court appearance'}</strong>
                 </div>
                 <div>
                   <span style={{ color: '#64748b', display: 'block' }}>Total Case Contract:</span>
@@ -2357,7 +2358,7 @@ export default function NextDateReminders() {
                     </div>
                     <div style={{ gridColumn: '1 / -1' }}>
                       <span style={{ display: 'block', fontSize: '10.5px', fontWeight: '600', color: '#64748b', textTransform: 'uppercase' }}>For / Purpose</span>
-                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.purpose || 'Court appearance'}</strong>
+                      <strong style={{ color: '#0f172a' }}>{deleteConfirmCase.nextFor || deleteConfirmCase.purpose || 'Court appearance'}</strong>
                     </div>
                   </div>
 

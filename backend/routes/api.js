@@ -6,6 +6,7 @@ const crypto = require('crypto')
 const db = require('../config/db')
 const { createToken, requireAuth } = require('../middleware/auth')
 const { officeDate, officeDateTime } = require('../utils/officeDate')
+const { checkAmounts, requireName } = require('../utils/validate')
 const { limitLogin } = require('../middleware/loginLimiter')
 const { hashPassword, verifyPassword, isLegacyHash } = require('../utils/password')
 
@@ -61,6 +62,54 @@ async function query(sql, params = []) {
 function requireId(pattern = /^\d+$/) {
   return (req, res, next) =>
     pattern.test(req.params.id) ? next() : res.status(400).json({ error: 'Invalid record ID' })
+}
+
+// Columns added by db/phase5_add_columns.sql. Until that file has been run they are
+// missing: nothing is saved in them and the app works as before.
+const foundColumns = new Set()
+async function hasColumn(table, column) {
+  const key = `${table}.${column}`
+  if (!foundColumns.has(key)) {
+    try {
+      const rows = await query(`SHOW COLUMNS FROM ${table}`)
+      rows.forEach((r) => foundColumns.add(`${table}.${r.Field}`))
+    } catch (err) {
+      console.warn(`${table} column check:`, err.message)
+    }
+  }
+  return foundColumns.has(key)
+}
+
+async function saveNewColumns(table, id, values) {
+  for (const [column, value] of Object.entries(values)) {
+    if (value === undefined || !(await hasColumn(table, column))) continue
+    await query(`UPDATE ${table} SET ${column} = ? WHERE ID = ?`, [value, id])
+  }
+}
+
+// Only a real case ID is stored; "CLIENT-5" and the like mean the payment has no case
+const toCaseId = (value) => (value === undefined ? undefined : /^\d+$/.test(String(value)) ? Number(value) : null)
+
+async function paidByCase() {
+  if (!(await hasColumn('payment', 'CaseId'))) return new Map()
+  const rows = await query('SELECT CaseId, SUM(Amount) AS paid FROM payment WHERE CaseId IS NOT NULL GROUP BY CaseId')
+  return new Map(rows.map((r) => [String(r.CaseId), Number(r.paid || 0)]))
+}
+
+function caseMoney(row, paidMap) {
+  if (row.TotalFees === undefined) return {}
+  const totalFees = Number(row.TotalFees || 0)
+  const paidAmount = paidMap.get(String(row.ID)) || 0
+  return { totalFees, paidAmount, dueAmount: Math.max(0, totalFees - paidAmount) }
+}
+
+const billExtras = (row) => (row.WrittenOff === undefined ? {} : { writtenOff: Number(row.WrittenOff || 0) })
+
+function paymentExtras(row) {
+  return {
+    ...(row.CaseId !== undefined && { caseId: row.CaseId ? String(row.CaseId) : '' }),
+    ...(row.PaymentMode && { mode: row.PaymentMode, paymentMode: row.PaymentMode }),
+  }
 }
 
 // =====================================================================
@@ -127,19 +176,27 @@ router.get('/clients', async (req, res) => {
   }
 })
 
-router.post('/clients', async (req, res) => {
+router.post('/clients', requireName('name'), checkAmounts('fees'), async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
     await ensureCaseNextOutsiderColumns()
     const { name, relation, address, phone, referenceName, referencePhone, fees, date, otherPhones, otherReferences } = req.body
-    const [maxRow] = await query('SELECT COALESCE(MAX(ID), 0) + 1 AS nextId FROM clientmaster')
-    const nextId = maxRow ? maxRow.nextId : 1
-
-    await query(
-      'INSERT INTO clientmaster (ID, ClientName, So, Address, PhoneNo, RefName, RefPhNo, ConFees, ClientDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-      [nextId, name || '', relation || '', address || '', phone || '', referenceName || '', referencePhone || '', Number(fees || 0), date || '']
-    )
+    // Two people saving at the same moment can get the same next ID: take a new one and retry
+    let nextId
+    for (let attempt = 1; ; attempt += 1) {
+      const [maxRow] = await query('SELECT COALESCE(MAX(ID), 0) + 1 AS nextId FROM clientmaster')
+      nextId = maxRow ? maxRow.nextId : 1
+      try {
+        await query(
+          'INSERT INTO clientmaster (ID, ClientName, So, Address, PhoneNo, RefName, RefPhNo, ConFees, ClientDate) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          [nextId, name || '', relation || '', address || '', phone || '', referenceName || '', referencePhone || '', Number(fees || 0), date || '']
+        )
+        break
+      } catch (err) {
+        if (err.code !== 'ER_DUP_ENTRY' || attempt >= 5) throw err
+      }
+    }
 
     const cleanPhones = Array.isArray(otherPhones) ? otherPhones.filter((p) => p && (p.name || p.phone)) : []
     const cleanRefs = Array.isArray(otherReferences) ? otherReferences.filter((r) => r && (r.name || r.phone)) : []
@@ -171,7 +228,7 @@ router.post('/clients', async (req, res) => {
   }
 })
 
-router.put('/clients/:id', requireId(), async (req, res) => {
+router.put('/clients/:id', requireId(), requireName('name'), checkAmounts('fees'), async (req, res) => {
   try {
     await ensureClientExtraTable()
     await ensureWaitingListFeeColumn()
@@ -180,7 +237,27 @@ router.put('/clients/:id', requireId(), async (req, res) => {
     if (!numericId) {
       return res.status(400).json({ error: 'Invalid client ID' })
     }
-    const { name, relation, address, phone, referenceName, referencePhone, fees, date, otherPhones, otherReferences } = req.body
+    const [existing] = await query('SELECT * FROM clientmaster WHERE ID = ?', [numericId])
+    if (!existing) {
+      return res.status(404).json({ error: 'Client not found' })
+    }
+    // Fields that are not sent keep their saved value
+    const {
+      name = existing.ClientName,
+      relation = existing.So,
+      address = existing.Address,
+      phone = existing.PhoneNo,
+      referenceName = existing.RefName,
+      referencePhone = existing.RefPhNo,
+      fees = existing.ConFees,
+      date = existing.ClientDate,
+    } = req.body
+    let { otherPhones, otherReferences } = req.body
+    if (otherPhones === undefined || otherReferences === undefined) {
+      const [extra] = await query('SELECT * FROM client_extra_contacts WHERE ClientId = ?', [numericId])
+      if (otherPhones === undefined) otherPhones = parseJsonArr(extra?.OtherPhonesJson)
+      if (otherReferences === undefined) otherReferences = parseJsonArr(extra?.OtherRefsJson)
+    }
     await query(
       'UPDATE clientmaster SET ClientName = ?, So = ?, Address = ?, PhoneNo = ?, RefName = ?, RefPhNo = ?, ConFees = ?, ClientDate = ? WHERE ID = ?',
       [name || '', relation || '', address || '', phone || '', referenceName || '', referencePhone || '', Number(fees || 0), date || '', numericId]
@@ -222,6 +299,19 @@ router.delete('/clients/:id', requireId(), async (req, res) => {
     if (!numericId) {
       return res.status(400).json({ error: 'Invalid client ID' })
     }
+    // A client with records is kept, so no case, bill or payment is left without an owner
+    const [linked] = await query(
+      `SELECT
+        (SELECT COUNT(*) FROM casemaster WHERE ClientId = ?) AS cases,
+        (SELECT COUNT(*) FROM billing WHERE ClientId = ?) AS bills,
+        (SELECT COUNT(*) FROM payment WHERE ClientId = ?) AS payments`,
+      [numericId, numericId, numericId]
+    )
+    if (linked && (Number(linked.cases) || Number(linked.bills) || Number(linked.payments))) {
+      return res.status(409).json({
+        error: `Cannot delete this client: ${linked.cases} case(s), ${linked.bills} bill(s) and ${linked.payments} payment(s) are linked. Delete those first.`,
+      })
+    }
     await query('DELETE FROM client_extra_contacts WHERE ClientId = ?', [numericId])
     const result = await query('DELETE FROM clientmaster WHERE ID = ?', [numericId])
     if (result.affectedRows === 0) {
@@ -249,6 +339,7 @@ router.get('/cases', async (req, res) => {
       ORDER BY c.ID DESC
     `
     const rows = await query(sql)
+    const paidMap = await paidByCase()
     const cases = rows.map((r) => ({
       id: String(r.ID),
       clientId: r.ClientId ? String(r.ClientId) : '',
@@ -271,6 +362,7 @@ router.get('/cases', async (req, res) => {
       nextDate: r.NextDate || '',
       nextFor: r.NextFor || '',
       nextCourt: r.NextCourt || '',
+      ...caseMoney(r, paidMap),
     }))
     res.json(cases)
   } catch (err) {
@@ -316,7 +408,7 @@ router.post('/cases/bulk', async (req, res) => {
   }
 })
 
-router.post('/cases', async (req, res) => {
+router.post('/cases', checkAmounts('totalFees'), async (req, res) => {
   try {
     const {
       clientId, caseNo, psCaseNo, courtName, startDate, ppName, psCaseDate,
@@ -338,6 +430,7 @@ router.post('/cases', async (req, res) => {
     )
 
     const caseId = result.insertId
+    await saveNewColumns('casemaster', caseId, { TotalFees: req.body.totalFees })
 
     // Insert initial next date in casenext if provided
     if (nextDate) {
@@ -373,7 +466,7 @@ router.post('/cases', async (req, res) => {
   }
 })
 
-router.put('/cases/:id', requireId(), async (req, res) => {
+router.put('/cases/:id', requireId(), checkAmounts('totalFees'), async (req, res) => {
   try {
     const { id } = req.params
     const [existing] = await query('SELECT * FROM casemaster WHERE ID = ?', [id])
@@ -414,6 +507,8 @@ router.put('/cases/:id', requireId(), async (req, res) => {
       ]
     )
 
+    await saveNewColumns('casemaster', id, { TotalFees: req.body.totalFees })
+
     // "Clear Date Only": blank the current appearance date. Hearing rows are kept, none are deleted.
     if (req.body.clearNextDate === true) {
       const [latest] = await query('SELECT NextDate FROM casenext WHERE CaseId = ? ORDER BY ID DESC LIMIT 1', [id])
@@ -425,10 +520,22 @@ router.put('/cases/:id', requireId(), async (req, res) => {
     const nextDateVal = req.body.nextDate
     const nextForVal = req.body.nextFor || req.body.purpose || req.body.caseFor || req.body.for || forVal
     if (nextDateVal) {
-      await query(
-        `INSERT INTO casenext (CaseId, NextDate, \`For\`, CourtName, PPName) VALUES (?, ?, ?, ?, ?)`,
-        [id, nextDateVal, nextForVal || '', courtNameVal || '', ppNameVal || '']
-      )
+      const [current] = await query('SELECT * FROM casenext WHERE CaseId = ? ORDER BY ID DESC LIMIT 1', [id])
+      if (current && current.NextDate === nextDateVal) {
+        // Same date: no new hearing row. Carry over only what was actually changed.
+        const changed = (sent, saved) => sent !== undefined && sent !== (saved || '')
+        const hearingFor = req.body.nextFor || current.For
+        const hearingCourt = changed(req.body.courtName, existing.CourtName) ? req.body.courtName : current.CourtName
+        const hearingPP = changed(req.body.ppName, existing.PPName) ? req.body.ppName : current.PPName
+        await query('UPDATE casenext SET `For` = ?, CourtName = ?, PPName = ? WHERE ID = ?', [
+          hearingFor || '', hearingCourt || '', hearingPP || '', current.ID,
+        ])
+      } else {
+        await query(
+          `INSERT INTO casenext (CaseId, NextDate, \`For\`, CourtName, PPName) VALUES (?, ?, ?, ?, ?)`,
+          [id, nextDateVal, nextForVal || '', courtNameVal || '', ppNameVal || '']
+        )
+      }
     }
 
     res.json({
@@ -557,24 +664,60 @@ router.post('/reminders', async (req, res) => {
     let parsedCaseId = !outsiderFlag && caseId ? parseInt(String(caseId).replace(/\D/g, ''), 10) || null : null
 
     if (!outsiderFlag) {
-      // Try matching case by caseNo first if caseId is not directly passed
+      // Without a caseId, link only on an exact match that points to a single case.
+      // A wrong link is worse than none: the reminder keeps its typed case number and name.
       if (!parsedCaseId && caseNoVal) {
-        const [byCaseNo] = await query(
-          'SELECT ID FROM casemaster WHERE CaseNo LIKE ? LIMIT 1',
-          [`%${caseNoVal}%`]
-        )
-        if (byCaseNo) parsedCaseId = byCaseNo.ID
-      }
-
-      // Fallback: match with client's active case by clientName
-      if (!parsedCaseId && clientNameVal) {
-        const [matchedCase] = await query(
+        let matches = await query('SELECT ID, CourtName FROM casemaster WHERE CaseNo = ?', [caseNoVal])
+        if (matches.length > 1 && courtVal) {
+          matches = matches.filter((c) => String(c.CourtName || '').trim().toLowerCase() === courtVal.trim().toLowerCase())
+        }
+        if (matches.length === 1) parsedCaseId = matches[0].ID
+      } else if (!parsedCaseId && clientNameVal) {
+        const matches = await query(
           `SELECT c.ID FROM casemaster c 
            LEFT JOIN clientmaster cl ON c.ClientId = cl.ID 
-           WHERE cl.ClientName LIKE ? OR c.CaseNo LIKE ? LIMIT 1`,
-          [`%${clientNameVal}%`, `%${clientNameVal}%`]
+           WHERE cl.ClientName = ?`,
+          [clientNameVal]
         )
-        if (matchedCase) parsedCaseId = matchedCase.ID
+        if (matches.length === 1) parsedCaseId = matches[0].ID
+      }
+    }
+
+    if (parsedCaseId && dateVal) {
+      const [same] = await query(
+        'SELECT * FROM casenext WHERE CaseId = ? AND NextDate = ? ORDER BY ID DESC LIMIT 1',
+        [parsedCaseId, dateVal]
+      )
+      if (same) {
+        const merged = {
+          for: stageVal || same.For || '',
+          courtName: courtVal || same.CourtName || '',
+          ppName: ppName || same.PPName || '',
+          notes: same.OtherAc || notesVal,
+        }
+        await query('UPDATE casenext SET `For` = ?, CourtName = ?, PPName = ?, OtherAc = ? WHERE ID = ?', [
+          merged.for, merged.courtName, merged.ppName, merged.notes, same.ID,
+        ])
+        return res.status(200).json({
+          id: String(same.ID),
+          caseId: String(parsedCaseId),
+          caseNo: caseNoVal,
+          clientName: clientNameVal,
+          phone: phoneVal,
+          nextDate: dateVal,
+          hearingDate: dateVal,
+          date: dateVal,
+          for: merged.for,
+          stage: merged.for,
+          reasons: merged.for,
+          courtName: merged.courtName,
+          courtNo: merged.courtName,
+          ppName: merged.ppName,
+          otherAc: merged.notes,
+          notes: merged.notes,
+          isOutsider: false,
+          status: 'Active',
+        })
       }
     }
 
@@ -709,6 +852,7 @@ router.get('/bills', async (req, res) => {
       particulars: r.Details || '',
       details: r.Details || '',
       description: r.Details || '',
+      ...billExtras(r),
     }))
     res.json(bills)
   } catch (err) {
@@ -717,7 +861,7 @@ router.get('/bills', async (req, res) => {
   }
 })
 
-router.post('/bills', async (req, res) => {
+router.post('/bills', checkAmounts('amount', 'totalAmount', 'totalBillAmount'), async (req, res) => {
   try {
     const {
       clientId, date, billingDate, billDate,
@@ -755,7 +899,7 @@ router.post('/bills', async (req, res) => {
   }
 })
 
-router.put('/bills/:id', requireId(), async (req, res) => {
+router.put('/bills/:id', requireId(), checkAmounts('amount', 'totalAmount', 'totalBillAmount', 'writtenOff'), async (req, res) => {
   try {
     const numericId = parseInt(String(req.params.id).replace(/\D/g, ''), 10)
     if (!numericId) {
@@ -768,15 +912,28 @@ router.put('/bills/:id', requireId(), async (req, res) => {
       particulars, details, description, remarks
     } = req.body
 
-    const parsedClientId = clientId ? parseInt(String(clientId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = billDate || billingDate || date || officeDate()
-    const amountVal = Number(amount || totalAmount || totalBillAmount || 0)
-    const detailsVal = particulars || details || description || remarks || ''
+    const [existing] = await query('SELECT * FROM billing WHERE ID = ?', [numericId])
+    if (!existing) {
+      return res.status(404).json({ error: 'Bill not found' })
+    }
+    // Fields that are not sent keep their saved value
+    const sent = (...values) => values.some((v) => v !== undefined)
+    const parsedClientId = sent(clientId)
+      ? (clientId ? parseInt(String(clientId).replace(/\D/g, ''), 10) || null : null)
+      : existing.ClientId
+    const dateVal = billDate || billingDate || date || existing.BillingDate || officeDate()
+    const amountVal = sent(amount, totalAmount, totalBillAmount)
+      ? Number(amount || totalAmount || totalBillAmount || 0)
+      : Number(existing.Amount || 0)
+    const detailsVal = sent(particulars, details, description, remarks)
+      ? particulars || details || description || remarks || ''
+      : existing.Details || ''
 
     await query(
       'UPDATE billing SET ClientId = ?, BillingDate = ?, Amount = ?, Details = ? WHERE ID = ?',
       [parsedClientId, dateVal, amountVal, detailsVal, numericId]
     )
+    await saveNewColumns('billing', numericId, { WrittenOff: req.body.writtenOff })
 
     res.json({
       id: String(numericId),
@@ -840,6 +997,7 @@ router.get('/payments', async (req, res) => {
       remarks: r.Details || '',
       details: r.Details || '',
       paymentMode: r.Details || 'Cash',
+      ...paymentExtras(r),
     }))
     res.json(payments)
   } catch (err) {
@@ -848,7 +1006,7 @@ router.get('/payments', async (req, res) => {
   }
 })
 
-router.post('/payments', async (req, res) => {
+router.post('/payments', checkAmounts('amount', 'paidAmount'), async (req, res) => {
   try {
     const { clientId, date, paymentDate, amount, paidAmount, remarks, details } = req.body
     const parsedClientId = clientId ? parseInt(String(clientId).replace(/\D/g, ''), 10) || null : null
@@ -885,6 +1043,10 @@ router.post('/payments', async (req, res) => {
       'INSERT INTO payment (ClientId, PaymentDate, Amount, Details) VALUES (?, ?, ?, ?)',
       [parsedClientId, dateVal, amountVal, detailsVal]
     )
+    await saveNewColumns('payment', result.insertId, {
+      CaseId: toCaseId(req.body.caseId),
+      PaymentMode: req.body.paymentMode || undefined,
+    })
 
     res.status(201).json({
       id: String(result.insertId),
@@ -902,11 +1064,15 @@ router.post('/payments', async (req, res) => {
   }
 })
 
-router.put('/payments/:id', requireId(), async (req, res) => {
+router.put('/payments/:id', requireId(), checkAmounts('amount', 'paidAmount'), async (req, res) => {
   try {
     const { id } = req.params
     const numericId = parseInt(String(id).replace(/\D/g, ''), 10) || id
     const { clientId, date, paymentDate, amount, paidAmount, remarks, details } = req.body
+    const [existing] = await query('SELECT ID FROM payment WHERE ID = ?', [numericId])
+    if (!existing) {
+      return res.status(404).json({ error: 'Payment not found' })
+    }
 
     const updates = []
     const params = []
@@ -933,6 +1099,10 @@ router.put('/payments/:id', requireId(), async (req, res) => {
       params.push(numericId)
       await query(`UPDATE payment SET ${updates.join(', ')} WHERE ID = ?`, params)
     }
+    await saveNewColumns('payment', numericId, {
+      CaseId: toCaseId(req.body.caseId),
+      PaymentMode: req.body.paymentMode || undefined,
+    })
 
     res.json({ success: true, id: String(numericId) })
   } catch (err) {
@@ -988,6 +1158,7 @@ router.post('/expense-heads', async (req, res) => {
       expenseHead: headName,
     })
   } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'This expense head already exists' })
     console.error('Error saving expense head:', err)
     res.status(500).json({ error: 'Failed to save expense head' })
   }
@@ -1006,6 +1177,7 @@ router.put('/expense-heads/:id', requireId(), async (req, res) => {
     }
     res.json({ id: String(id), name: headName, expenseHead: headName })
   } catch (err) {
+    if (err.code === 'ER_DUP_ENTRY') return res.status(409).json({ error: 'This expense head already exists' })
     console.error('Error updating expense head:', err)
     res.status(500).json({ error: 'Failed to update expense head' })
   }
@@ -1057,7 +1229,7 @@ router.get('/expenses', async (req, res) => {
   }
 })
 
-router.post('/expenses', async (req, res) => {
+router.post('/expenses', checkAmounts('amount'), async (req, res) => {
   try {
     const { headId, expenseId, paidTo, date, expenseDate, amount, remarks, details } = req.body
     const parsedHeadId = (headId || expenseId) ? parseInt(String(headId || expenseId).replace(/\D/g, ''), 10) || null : null
@@ -1084,18 +1256,27 @@ router.post('/expenses', async (req, res) => {
   }
 })
 
-router.put('/expenses/:id', requireId(), async (req, res) => {
+router.put('/expenses/:id', requireId(), checkAmounts('amount'), async (req, res) => {
   try {
     const { id } = req.params
     const { headId, expenseId, paidTo, date, expenseDate, amount, remarks, details } = req.body
-    const parsedHeadId = (headId || expenseId) ? parseInt(String(headId || expenseId).replace(/\D/g, ''), 10) || null : null
-    const dateVal = expenseDate || date || officeDate()
-    const amountVal = Number(amount || 0)
-    const detailsVal = remarks || details || ''
+    const [existing] = await query('SELECT * FROM expense WHERE ID = ?', [id])
+    if (!existing) {
+      return res.status(404).json({ error: 'Expense not found' })
+    }
+    // Fields that are not sent keep their saved value
+    const sent = (...values) => values.some((v) => v !== undefined)
+    const parsedHeadId = sent(headId, expenseId)
+      ? ((headId || expenseId) ? parseInt(String(headId || expenseId).replace(/\D/g, ''), 10) || null : null)
+      : existing.ExpenseId
+    const paidToVal = sent(paidTo) ? paidTo || '' : existing.PaidTo || ''
+    const dateVal = expenseDate || date || existing.ExpenseDate || officeDate()
+    const amountVal = sent(amount) ? Number(amount || 0) : Number(existing.Amount || 0)
+    const detailsVal = sent(remarks, details) ? remarks || details || '' : existing.Details || ''
 
     const result = await query(
       'UPDATE expense SET ExpenseId = ?, PaidTo = ?, ExpenseDate = ?, Amount = ?, Details = ? WHERE ID = ?',
-      [parsedHeadId, paidTo || '', dateVal, amountVal, detailsVal, id]
+      [parsedHeadId, paidToVal, dateVal, amountVal, detailsVal, id]
     )
     if (result.affectedRows === 0) {
       return res.status(404).json({ error: 'Expense not found' })
@@ -1103,7 +1284,7 @@ router.put('/expenses/:id', requireId(), async (req, res) => {
     res.json({
       id: String(id),
       headId: parsedHeadId ? String(parsedHeadId) : '',
-      paidTo: paidTo || '',
+      paidTo: paidToVal,
       date: dateVal,
       expenseDate: dateVal,
       amount: amountVal,
@@ -1207,7 +1388,7 @@ router.post('/waiting-list/:id/recall', (req, res) => {
   res.json({ success: true, id: String(id), recalledAt: ts })
 })
 
-router.post('/waiting-list', async (req, res) => {
+router.post('/waiting-list', requireName('name', 'clientName'), checkAmounts('consultancyFee', 'fee', 'amount'), async (req, res) => {
   try {
     await ensureWaitingListFeeColumn()
     const { name, clientName, status, address, phoneNo, mobile, phone, consultancyFee, fee, amount, staffName, registeredBy, timeSlot, consultancyType, date, queueDate } = req.body
@@ -1274,7 +1455,7 @@ router.post('/waiting-list', async (req, res) => {
   }
 })
 
-router.put('/waiting-list/:id', requireId(), async (req, res) => {
+router.put('/waiting-list/:id', requireId(), requireName('name', 'clientName'), checkAmounts('consultancyFee', 'fee', 'amount'), async (req, res) => {
   try {
     await ensureWaitingListFeeColumn()
     const { id } = req.params
@@ -1296,6 +1477,11 @@ router.put('/waiting-list/:id', requireId(), async (req, res) => {
       date,
       queueDate,
     } = req.body
+
+    const [existing] = await query('SELECT ID FROM waitinglist WHERE ID = ?', [id])
+    if (!existing) {
+      return res.status(404).json({ error: 'Waiting list entry not found' })
+    }
 
     const updates = []
     const params = []
@@ -1541,7 +1727,10 @@ router.delete('/assistants/:id', requireId(), async (req, res) => {
     if (!numericId || Number.isNaN(numericId)) {
       return res.status(404).json({ error: 'Assistant not found' })
     }
-    await query('DELETE FROM assistants WHERE ID = ?', [numericId])
+    const result = await query('DELETE FROM assistants WHERE ID = ?', [numericId])
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: 'Assistant not found' })
+    }
     res.json({ success: true, id: String(numericId) })
   } catch (err) {
     console.error('Error deleting assistant:', err)
@@ -1651,7 +1840,7 @@ router.get('/consultancy-fees', async (req, res) => {
   }
 })
 
-router.post('/consultancy-fees', async (req, res) => {
+router.post('/consultancy-fees', requireName('clientName'), checkAmounts('amount'), async (req, res) => {
   try {
     const { clientName, phone, consultationDate, amount, paymentMode, remarks } = req.body
     const dateVal = consultationDate || officeDate()
@@ -1692,11 +1881,12 @@ router.post('/consultancy-fees', async (req, res) => {
     const newDbId = result.insertId
 
     // Record in payment table for practice financials & collection reports
-    await query(
+    const paymentRow = await query(
       `INSERT INTO payment (ClientId, PaymentDate, Amount, Details)
        VALUES (?, ?, ?, ?)`,
       [newDbId, dateVal, amountVal, `Consultancy Fee (Direct Advice): ${remarksVal || modeVal}`]
     )
+    await saveNewColumns('payment', paymentRow.insertId, { PaymentMode: modeVal })
 
     res.status(201).json({
       id: `CF-${newDbId}`,
@@ -1715,11 +1905,15 @@ router.post('/consultancy-fees', async (req, res) => {
   }
 })
 
-router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), async (req, res) => {
+router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), requireName('clientName'), checkAmounts('amount'), async (req, res) => {
   try {
     const { id } = req.params
     const dbId = parseInt(String(id).replace(/\D/g, ''), 10) || id
     const { clientName, phone, consultationDate, amount, paymentMode, remarks } = req.body
+    const [existing] = await query('SELECT ID FROM clientmaster WHERE ID = ?', [dbId])
+    if (!existing) {
+      return res.status(404).json({ error: 'Consultancy fee not found' })
+    }
 
     const updates = []
     const params = []
@@ -1742,6 +1936,9 @@ router.put('/consultancy-fees/:id', requireId(/^(CF-)?\d+$/), async (req, res) =
         if (consultationDate !== undefined) { payUpdates.push('PaymentDate = ?'); payParams.push(consultationDate) }
         payParams.push(dbId)
         await query(`UPDATE payment SET ${payUpdates.join(', ')} WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'`, payParams)
+      }
+      if (paymentMode && (await hasColumn('payment', 'PaymentMode'))) {
+        await query("UPDATE payment SET PaymentMode = ? WHERE ClientId = ? AND Details LIKE 'Consultancy Fee%'", [paymentMode, dbId])
       }
     }
 
@@ -1849,10 +2046,12 @@ router.put('/extra-briefs/:id', async (req, res) => {
       ...briefs[idx],
       ...req.body,
       id,
-      hasIdNumber: !!req.body.hasIdNumber,
-      idNumber: req.body.hasIdNumber ? String(req.body.idNumber || '').trim() : '',
       updatedAt: new Date().toISOString(),
     }
+
+    // The ID number changes only when it, or its checkbox, is sent
+    updatedBrief.hasIdNumber = !!updatedBrief.hasIdNumber
+    updatedBrief.idNumber = updatedBrief.hasIdNumber ? String(updatedBrief.idNumber || '').trim() : ''
 
     briefs[idx] = updatedBrief
     writeJsonFile(EXTRA_BRIEFS_FILE, briefs)
@@ -1868,6 +2067,9 @@ router.delete('/extra-briefs/:id', async (req, res) => {
     const { id } = req.params
     const briefs = readJsonFile(EXTRA_BRIEFS_FILE, [])
     const filtered = briefs.filter((b) => String(b.id).toLowerCase() !== String(id).toLowerCase())
+    if (filtered.length === briefs.length) {
+      return res.status(404).json({ error: 'Extra brief not found' })
+    }
     writeJsonFile(EXTRA_BRIEFS_FILE, filtered)
     res.json({ success: true, id })
   } catch (err) {
@@ -2024,7 +2226,10 @@ router.delete('/documents/:id', async (req, res) => {
     const { id } = req.params
     const docs = readJsonFile(DOCUMENTS_FILE, [])
     const found = docs.find((d) => String(d.id).toLowerCase() === String(id).toLowerCase())
-    if (found && found.fileName) {
+    if (!found) {
+      return res.status(404).json({ error: 'Document not found' })
+    }
+    if (found.fileName) {
       const diskPath = path.join(UPLOADS_DOCS_DIR, found.fileName)
       if (fs.existsSync(diskPath)) {
         try { fs.unlinkSync(diskPath) } catch (e) {}
@@ -2112,6 +2317,7 @@ router.get('/sync', async (req, res) => {
       }
     })
 
+    const paidMap = await paidByCase()
     const cases = casesRaw.map((r) => ({
       id: String(r.ID),
       clientId: r.ClientId ? String(r.ClientId) : '',
@@ -2134,6 +2340,7 @@ router.get('/sync', async (req, res) => {
       nextDate: r.NextDate || '',
       nextFor: r.NextFor || '',
       nextCourt: r.NextCourt || '',
+      ...caseMoney(r, paidMap),
     }))
 
     const reminders = remindersRaw.map((r) => ({
@@ -2172,6 +2379,7 @@ router.get('/sync', async (req, res) => {
       particulars: r.Details || '',
       details: r.Details || '',
       description: r.Details || '',
+      ...billExtras(r),
     }))
 
     const payments = paymentsRaw.map((r) => ({
@@ -2187,6 +2395,7 @@ router.get('/sync', async (req, res) => {
       remarks: r.Details || '',
       details: r.Details || '',
       paymentMode: r.Details || 'Cash',
+      ...paymentExtras(r),
     }))
 
     const expenseHeads = headsRaw.map((r) => ({
