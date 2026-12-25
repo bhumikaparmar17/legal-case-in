@@ -12,3 +12,8 @@ frontend/dist/
 /backend.zip
 /legalcase_db_new.sql
 /legalcase_db.sql
+
+# Client data and archives that must not be committed
+*.zip
+db/full_data_import.sql
+backend/uploads/

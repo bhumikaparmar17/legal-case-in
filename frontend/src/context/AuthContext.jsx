@@ -11,7 +11,7 @@ try {
   /* ignore */
 }
 
-// Default credentials fallback (used only if backend API is offline)
+// Demo credentials. The offline fallback below works only in local development (npm run dev)
 // eslint-disable-next-line react-refresh/only-export-components
 export const DEMO_USER = { username: 'admin', password: 'admin123' }
 
@@ -51,6 +51,10 @@ export function AuthProvider({ children }) {
       }
     } catch {
       // Fallback to local check only when backend is unreachable
+    }
+
+    if (!import.meta.env.DEV) {
+      return { ok: false, message: 'Cannot reach the server. Please try again.' }
     }
 
     if (cleanUser === DEMO_USER.username && password === DEMO_USER.password) {

@@ -5,6 +5,8 @@ const fs = require('fs')
 const crypto = require('crypto')
 const db = require('../config/db')
 const { createToken, requireAuth } = require('../middleware/auth')
+const { limitLogin } = require('../middleware/loginLimiter')
+const { hashPassword, verifyPassword, isLegacyHash } = require('../utils/password')
 
 // Every route below needs a login token, except the public ones listed in middleware/auth.js
 router.use(requireAuth)
@@ -1925,10 +1927,26 @@ router.get('/documents/:id', async (req, res) => {
   }
 })
 
+// Allowed upload types and the file extension each one is saved with
+const UPLOAD_TYPES = {
+  'application/pdf': 'pdf',
+  'image/jpeg': 'jpg',
+  'image/jpg': 'jpg',
+  'image/png': 'png',
+  'application/msword': 'doc',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+}
+
 router.post('/documents', async (req, res) => {
   try {
     const { entityType, associatedId, idNumber, docName, docType, fileSize, fileType, fileData, remarks } = req.body
     const docs = readJsonFile(DOCUMENTS_FILE, [])
+
+    // The type is taken from the file data itself, never from the name the user typed
+    const uploadType = fileData ? /^data:([^;,]+);base64,/.exec(String(fileData))?.[1] : null
+    if (fileData && !UPLOAD_TYPES[uploadType]) {
+      return res.status(400).json({ error: 'Only PDF, JPG, PNG, DOC and DOCX files can be uploaded' })
+    }
 
     let maxNum = 6000
     docs.forEach((d) => {
@@ -1950,7 +1968,7 @@ router.post('/documents', async (req, res) => {
       try {
         const matches = fileData.match(/^data:([^;]+);base64,(.+)$/)
         if (matches) {
-          const extension = (docName || '').split('.').pop() || 'bin'
+          const extension = UPLOAD_TYPES[uploadType]
           const safeName = `${newId}_${Date.now()}.${extension}`
           const diskPath = path.join(UPLOADS_DOCS_DIR, safeName)
           fs.writeFileSync(diskPath, Buffer.from(matches[2], 'base64'))
@@ -1970,7 +1988,7 @@ router.post('/documents', async (req, res) => {
       docName: docName || 'Untitled_Document',
       docType: docType || 'Court Document',
       fileSize: fileSize || 0,
-      fileType: fileType || 'application/pdf',
+      fileType: uploadType || fileType || 'application/pdf',
       uploadDate: dateStr,
       remarks: remarks || '',
       fileName: savedFileName,
@@ -2323,10 +2341,6 @@ const DEFAULT_ADVOCATE_PROFILE = {
   username: 'admin',
 }
 
-function hashPassword(plain) {
-  return crypto.createHash('sha256').update(String(plain || '')).digest('hex')
-}
-
 async function ensureAdvocateSettings() {
   await query(`
     CREATE TABLE IF NOT EXISTS advocate_settings (
@@ -2421,7 +2435,7 @@ router.put('/advocate-password', async (req, res) => {
     if (String(newPassword).length < 4) {
       return res.status(400).json({ error: 'New password must be at least 4 characters' })
     }
-    if (hashPassword(currentPassword) !== current.passwordHash) {
+    if (!verifyPassword(currentPassword, current.passwordHash)) {
       return res.status(401).json({ error: 'Current password is incorrect' })
     }
     await query('UPDATE advocate_settings SET PasswordHash = ? WHERE ID = 1', [
@@ -2434,14 +2448,22 @@ router.put('/advocate-password', async (req, res) => {
   }
 })
 
-router.post('/auth/login', async (req, res) => {
+router.post('/auth/login', limitLogin, async (req, res) => {
   try {
     const profile = await ensureAdvocateSettings()
     const { username, password } = req.body || {}
     if (
       String(username || '').trim() === profile.username &&
-      hashPassword(password || '') === profile.passwordHash
+      verifyPassword(password, profile.passwordHash)
     ) {
+      req.clearLoginAttempts()
+      if (isLegacyHash(profile.passwordHash)) {
+        try {
+          await query('UPDATE advocate_settings SET PasswordHash = ? WHERE ID = 1', [hashPassword(password)])
+        } catch (upgradeErr) {
+          console.warn('Password hash upgrade skipped:', upgradeErr.message)
+        }
+      }
       return res.json({
         ok: true,
         user: { username: profile.username, name: profile.name },

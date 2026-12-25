@@ -4,6 +4,7 @@ const path = require('path')
 const fs = require('fs')
 const zlib = require('zlib')
 require('dotenv').config()
+const { requireAuth } = require('./middleware/auth') // after dotenv: it reads AUTH_SECRET
 
 let db
 try {
@@ -15,6 +16,9 @@ try {
 const app = express()
 app.set('etag', false)
 const PORT = process.env.PORT || 5000
+
+// Railway sits behind a proxy: use the visitor's address for the login attempt limit
+if (process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID) app.set('trust proxy', 1)
 
 // Disable caching on all API routes so live polling never receives stale 304 responses
 // Also gzip large JSON payloads (> 2 KB) when supported by client to reduce transfer lag
@@ -56,7 +60,9 @@ if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true })
 if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true })
 
 // Serve static uploaded documents
-app.use('/uploads', express.static(path.join(__dirname, 'uploads')))
+app.use('/uploads', requireAuth, express.static(path.join(__dirname, 'uploads'), {
+  setHeaders: (res) => res.set('X-Content-Type-Options', 'nosniff'),
+}))
 
 // CORS configured for all local development ports (5173, 5174, 5175, etc.) and explicit origins
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:5174,http://127.0.0.1:5174')

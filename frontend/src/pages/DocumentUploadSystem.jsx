@@ -577,7 +577,7 @@ export default function DocumentUploadSystem() {
                                 <Eye size={12} color="#7c3aed" />
                               </button>
                               <a
-                                href={doc.downloadUrl || '#'}
+                                href={doc.fileData || doc.downloadUrl || '#'}
                                 download={doc.docName}
                                 className="btn-icon-subtle"
                                 style={{ padding: '3px 6px', border: '1px solid #cbd5e1', background: '#ffffff', cursor: 'pointer', display: 'grid', placeItems: 'center' }}
