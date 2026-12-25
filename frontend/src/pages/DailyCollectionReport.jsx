@@ -6,7 +6,7 @@ import {
   CheckCircle2, Clock
 } from 'lucide-react'
 import { OFFICE } from '../data/menu.js'
-import { getPayments, getConsultancyFees, onStorageUpdate } from '../services/storageService.js'
+import { getPayments, getConsultancyFees, onStorageUpdate, excludeConsultancyPayments } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
 
@@ -33,7 +33,7 @@ export default function DailyCollectionReport() {
 
   const collectionData = useMemo(() => {
     const dateStr = String(selectedDate || new Date().toISOString().split('T')[0]).slice(0, 10)
-    const dayPayments = payments.filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
+    const dayPayments = excludeConsultancyPayments(payments, consultancyFees).filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
     const dayConsultancy = consultancyFees.filter((c) => String(c.consultationDate || c.date || '').slice(0, 10) === dateStr)
 
     const totalCasePayments = dayPayments.reduce((acc, p) => acc + Number(p.amount || p.paidAmount || 0), 0)

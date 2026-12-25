@@ -1095,9 +1095,21 @@ export async function refreshDueSources() {
 // -------------------------------------------------------------
 // MODULE 6: DAILY COLLECTION REPORT APIS
 // -------------------------------------------------------------
+// The server also records every consultancy fee as a payment. Reports that add
+// payments and consultancy fees together use this so the money is counted once.
+// A payment is skipped only if its client really is in the consultancy list.
+export function excludeConsultancyPayments(payments, consultancy) {
+  const clientIds = new Set(consultancy.map((c) => String(c.dbId || String(c.id).replace(/^CF-/, ''))))
+  return payments.filter((p) => !(
+    String(p.details || p.remarks || '').startsWith('Consultancy Fee (Direct Advice)') &&
+    clientIds.has(String(p.clientId))
+  ))
+}
+
 export function getDailyCollection(targetDate) {
   const dateStr = String(targetDate || new Date().toISOString().split('T')[0]).slice(0, 10)
-  const payments = getPayments().filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
+  const payments = excludeConsultancyPayments(getPayments(), getConsultancyFees())
+    .filter((p) => String(p.paymentDate || p.date || '').slice(0, 10) === dateStr)
   const consultancy = getConsultancyFees().filter((c) => String(c.consultationDate || c.date || '').slice(0, 10) === dateStr)
 
   const totalCasePayments = payments.reduce((acc, p) => acc + Number(p.amount || p.paidAmount || 0), 0)

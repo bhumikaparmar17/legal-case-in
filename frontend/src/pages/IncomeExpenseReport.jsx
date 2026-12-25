@@ -7,7 +7,7 @@ import {
 import { OFFICE } from '../data/menu.js'
 import PrintAdvocateHeader from '../components/PrintAdvocateHeader.jsx'
 import {
-  getPayments, getExpenses, getConsultancyFees, onStorageUpdate
+  getPayments, getExpenses, getConsultancyFees, onStorageUpdate, excludeConsultancyPayments
 } from '../services/storageService.js'
 import { api } from '../services/api.js'
 import './management.css'
@@ -71,7 +71,7 @@ export default function IncomeExpenseReport() {
     const list = []
 
     // 1. Fee Payments from court cases
-    payments.forEach((p) => {
+    excludeConsultancyPayments(payments, consultancy).forEach((p) => {
       let displayName = p.clientName || 'CLIENT'
       if (p.caseId && !displayName.includes(p.caseId)) {
         displayName = `${displayName} (${p.caseId})`
