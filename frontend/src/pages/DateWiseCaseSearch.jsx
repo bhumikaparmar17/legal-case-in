@@ -1090,7 +1090,7 @@ export default function DateWiseCaseSearch() {
                 }}
               >
                 <div style={{ fontSize: '15px', fontWeight: '900', color: '#0f172a', letterSpacing: '1.2px', textTransform: 'uppercase' }}>
-                  PUT UP
+                  PUT UP FOR FILING BAIL PETITION
                 </div>
                 <div style={{ fontSize: '11px', fontWeight: '700', color: '#334155', marginTop: '2px' }}>
                   New Bail Petition &nbsp;|&nbsp; New Filing &nbsp;|&nbsp; Compromise
