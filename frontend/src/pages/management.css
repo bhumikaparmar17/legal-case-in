@@ -1053,6 +1053,25 @@
   }
 }
 
+/* Bill / receipt preview popups: print in normal page flow, not as a clipped popup */
+@media print {
+  .mgmt-modal-overlay.preview-overlay {
+    position: static;
+    display: block;
+    padding: 0;
+    background: none;
+    backdrop-filter: none;
+    animation: none;
+  }
+  .preview-overlay .mgmt-modal-box {
+    margin: 0 auto;
+    max-height: none;
+    overflow: visible;
+    box-shadow: none;
+    animation: none;
+  }
+}
+
 /* ================= Responsive Layout ================= */
 @media (max-width: 1024px) {
   .mgmt-two-panel {

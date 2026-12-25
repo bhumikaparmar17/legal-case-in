@@ -2019,8 +2019,8 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
       {/* MODAL 1: VIEW / PRINT BILL MODAL                                          */}
       {/* ========================================================================= */}
       {showBillModal && selectedBillForPrint && (
-        <div className="modal-backdrop" onClick={() => setShowBillModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '650px', padding: '28px' }}>
+        <div className="mgmt-modal-overlay preview-overlay" onClick={() => setShowBillModal(false)}>
+          <div className="mgmt-modal-box" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '650px', padding: '28px' }}>
             {/* Invoice Header */}
             <div style={{ textAlign: 'center', borderBottom: '2px solid #0f172a', paddingBottom: '16px', marginBottom: '20px' }}>
               <h2 style={{ margin: 0, fontSize: '20px', fontWeight: '900', color: '#0f172a', textTransform: 'uppercase' }}>
@@ -2129,8 +2129,8 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
       {/* MODAL 2: VIEW / PRINT PAYMENT RECEIPT MODAL                               */}
       {/* ========================================================================= */}
       {showReceiptModal && selectedReceiptForPrint && (
-        <div className="modal-backdrop" onClick={() => setShowReceiptModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '580px', padding: '26px' }}>
+        <div className="mgmt-modal-overlay preview-overlay" onClick={() => setShowReceiptModal(false)}>
+          <div className="mgmt-modal-box" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '580px', padding: '26px' }}>
             <div style={{ textAlign: 'center', borderBottom: '2px solid #059669', paddingBottom: '14px', marginBottom: '18px' }}>
               <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '900', color: '#0f172a', textTransform: 'uppercase' }}>
                 {OFFICE.name}
@@ -2196,8 +2196,8 @@ export default function PaymentManagement({ initialTab = 'billing' }) {
       {/* MODAL 3: CONFIRM DELETE MODAL                                             */}
       {/* ========================================================================= */}
       {showDeleteModal && (
-        <div className="modal-backdrop" onClick={() => setShowDeleteModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '420px', padding: '22px' }}>
+        <div className="mgmt-modal-overlay" onClick={() => setShowDeleteModal(false)}>
+          <div className="mgmt-modal-box" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: '420px', padding: '22px' }}>
             <h3 style={{ margin: '0 0 10px', fontSize: '16px', fontWeight: '800', color: '#dc2626' }}>
               Confirm Deletion
             </h3>
