@@ -2016,8 +2016,16 @@ async function loadList(key, fetchAll, sort) {
   }
 }
 
+function hasAuthToken() {
+  try {
+    return Boolean(JSON.parse(sessionStorage.getItem('legalcase_user'))?.token)
+  } catch {
+    return false
+  }
+}
+
 export async function initStorageSync() {
-  if (typeof window === 'undefined' || isSyncing) return
+  if (typeof window === 'undefined' || isSyncing || !hasAuthToken()) return
   isSyncing = true
   const startedIn = session
 
@@ -2091,7 +2099,7 @@ export async function initStorageSync() {
   }
 }
 
-// Auto-trigger on initial browser load
-if (typeof window !== 'undefined') {
+// Auto-trigger on initial browser load only when an authenticated session exists
+if (typeof window !== 'undefined' && hasAuthToken()) {
   initStorageSync()
 }
